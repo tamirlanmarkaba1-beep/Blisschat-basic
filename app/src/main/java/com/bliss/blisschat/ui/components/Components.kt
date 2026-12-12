@@ -71,6 +71,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.bliss.blisschat.ui.glass.glassActive
+import com.bliss.blisschat.ui.glass.glassBar
+import com.bliss.blisschat.ui.glass.glassWallpaper
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -142,7 +145,7 @@ fun BlissBackdrop(variant: Int = 0, modifier: Modifier = Modifier.fillMaxSize())
     val floatX by trans.animateFloat(-0.06f, 0.06f, infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Reverse), label = "floatX")
     val floatY by trans.animateFloat(-0.06f, 0.06f, infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse), label = "floatY")
     val blobs = backdrops[variant.coerceIn(0, backdrops.lastIndex)]
-    Canvas(modifier.background(scheme.background)) {
+    Canvas(modifier.glassWallpaper().background(scheme.background)) {
         drawRect(
             Brush.radialGradient(
                 listOf(scheme.primary.copy(alpha = 0.18f), Color.Transparent),
@@ -176,7 +179,7 @@ fun ChatBackground(modifier: Modifier = Modifier) {
     )
     val logo = painterResource(R.drawable.ic_launcher_monochrome)
 
-    Canvas(modifier.fillMaxSize().background(scheme.background)) {
+    Canvas(modifier.fillMaxSize().glassWallpaper().background(scheme.background)) {
         val cell = 76.dp.toPx()
         val small = 24.dp.toPx()
         val big = 66.dp.toPx()
@@ -215,12 +218,13 @@ fun BlissHeader(
 ) {
     // Floating pill (as in the new design) instead of a full-width bar glued to the top edge.
     Box(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val g = glassActive()
         Surface(
-            color = color,
+            color = if (g) Color.Transparent else color,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             shape = RoundedCornerShape(32.dp),
-            shadowElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth().height(64.dp)
+            shadowElevation = if (g) 0.dp else 4.dp,
+            modifier = Modifier.fillMaxWidth().height(64.dp).glassBar(RoundedCornerShape(32.dp), color, 32.dp)
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { content() }
         }
@@ -235,11 +239,14 @@ fun BouncyButton(
     enabled: Boolean = true, loading: Boolean = false, icon: ImageVector? = null, tonal: Boolean = false
 ) {
     val source = remember { MutableInteractionSource() }
+    val g = glassActive()
+    val base = if (tonal) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors()
+    val tint = if (tonal) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary
     Button(
         onClick = onClick, enabled = enabled && !loading, interactionSource = source, shape = CircleShape,
-        colors = if (tonal) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors(),
+        colors = if (g) base.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent) else base,
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
-        modifier = modifier.height(54.dp).pressScale(source)
+        modifier = modifier.height(54.dp).pressScale(source).glassBar(CircleShape, if (enabled) tint else tint.copy(alpha = 0.4f), 27.dp)
     ) {
         if (loading) {
             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = LocalContentColor.current)
@@ -257,7 +264,7 @@ fun OutlinedPillButton(text: String, onClick: () -> Unit, modifier: Modifier = M
         onClick = onClick, enabled = !loading, interactionSource = source, shape = CircleShape,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
-        modifier = modifier.height(54.dp).pressScale(source)
+        modifier = modifier.height(54.dp).pressScale(source).glassBar(CircleShape, MaterialTheme.colorScheme.surfaceContainerHigh, 27.dp)
     ) {
         if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
         else Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp), color = MaterialTheme.colorScheme.onSurface)
@@ -273,8 +280,10 @@ fun BlobButton(
 ) {
     val source = remember { MutableInteractionSource() }
     val bg by animateColorAsState(if (enabled) container else container.copy(alpha = 0.35f), label = "blob-bg")
+    val g = glassActive()
     Box(
-        modifier.size(size).pressScale(source, 0.85f).clip(ButtonBlob).background(bg)
+        modifier.size(size).pressScale(source, 0.85f).glassBar(CircleShape, bg, size / 2)
+            .then(if (g) Modifier.clip(CircleShape) else Modifier.clip(ButtonBlob).background(bg))
             .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Icon(icon, description, tint = content, modifier = Modifier.size(size * 0.46f)) }
@@ -289,11 +298,14 @@ fun PillTextField(
     keyboardType: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, maxLines: Int = 1,
     isError: Boolean = false, supporting: String? = null, shape: Shape = RoundedCornerShape(28.dp),
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    containerColor: Color = Color.Unspecified
+    containerColor: Color = Color.Unspecified, glass: Boolean = false
 ) {
-    val container = if (containerColor == Color.Unspecified) MaterialTheme.colorScheme.surfaceContainerHigh else containerColor
+    val solid = if (containerColor == Color.Unspecified) MaterialTheme.colorScheme.surfaceContainerHigh else containerColor
+    val useGlass = glass && glassActive()
+    val container = if (useGlass) Color.Transparent else solid
     OutlinedTextField(
-        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
+        value = value, onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth().then(if (useGlass) Modifier.glassBar(shape, solid, 28.dp) else Modifier),
         placeholder = { Text(placeholder) },
         leadingIcon = leading?.let { { Icon(it, null) } },
         trailingIcon = trailing,
@@ -367,8 +379,13 @@ fun SupportBadge(size: Dp = 18.dp) {
 @Composable
 fun NameWithBadges(
     name: String, verified: Boolean, support: Boolean, modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.titleMedium, color: Color = Color.Unspecified, badgeSize: Dp = 18.dp
+    style: TextStyle = MaterialTheme.typography.titleMedium, color: Color = Color.Unspecified, badgeSize: Dp = 18.dp,
+    nick: String = "", maker: Boolean = false
 ) {
+    if (nick.isNotEmpty() || maker) {
+        StyledName(name, nick, maker, modifier, verified, support, style, color, badgeSize)
+        return
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (verified) { Spacer(Modifier.width(4.dp)); VerifiedBadge(badgeSize) }

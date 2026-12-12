@@ -13,6 +13,16 @@ class BlissApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // remember why the app crashed, so that the next start can show the reason
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                java.io.File(filesDir, "last_crash.txt").writeText(
+                    "blisschat ${BuildConfig.VERSION_NAME}\n" + android.util.Log.getStackTraceString(e).take(6000)
+                )
+            }
+            previous?.uncaughtException(t, e)
+        }
         FirebaseConfig.init(this)
         container = AppContainer(this)
         // "Remember me" unchecked: sign out when the app is started from scratch

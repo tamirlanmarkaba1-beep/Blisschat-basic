@@ -78,6 +78,16 @@ fun AdminScreen(container: AppContainer, onBack: () -> Unit) {
                         ToggleRow("Верифицирован", u.verified) { vm.setVerified(it) }
                         ToggleRow("blisschat Support", u.support) { vm.setSupport(it) }
                         ToggleRow("Модератор плагинов", u.moderator) { vm.setModerator(it) }
+                        ToggleRow("Премиум «видодел»", u.videoMaker) { vm.setPremium(it) }
+                        Spacer(Modifier.height(8.dp))
+                        Text("🪙 Блисс коины: ${u.coins}", style = MaterialTheme.typography.titleMedium)
+                        var amount by remember(u.uid) { mutableStateOf("") }
+                        Spacer(Modifier.height(6.dp))
+                        PillTextField(amount, { amount = it.filter { ch -> ch.isDigit() }.take(9) }, "Сколько коинов")
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.Button(enabled = amount.isNotEmpty(), onClick = { vm.grantCoins(amount.toLong()); amount = "" }) { Text("Выдать") }
+                            androidx.compose.material3.FilledTonalButton(enabled = amount.isNotEmpty(), onClick = { vm.grantCoins(-amount.toLong()); amount = "" }) { Text("Забрать") }
+                        }
                     }
                     status?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
                 }

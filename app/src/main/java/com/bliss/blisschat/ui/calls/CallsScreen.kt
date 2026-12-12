@@ -107,7 +107,7 @@ private fun CallRow(r: CallRecord, peer: UserProfile?, onClick: () -> Unit) {
         Avatar(peer?.avatarUrl.orEmpty(), peer?.title ?: "?", size = 52.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            NameWithBadges(peer?.title ?: "…", peer?.verified == true, peer?.support == true)
+            NameWithBadges(peer?.title ?: "…", peer?.verified == true, peer?.support == true, nick = peer?.nickColor.orEmpty(), maker = peer?.videoMaker == true)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     when { r.missed -> Icons.AutoMirrored.Filled.CallMissed; r.outgoing -> Icons.AutoMirrored.Filled.CallMade; else -> Icons.AutoMirrored.Filled.CallReceived },

@@ -27,9 +27,28 @@ data class UserProfile(
     val createdAt: Long = 0L,
     val bot: Boolean = false,
     val moderator: Boolean = false,
-    val pythonCode: String = ""
+    val pythonCode: String = "",
+    /** AI account (username ends with _ai): answers through the owner's phone using the owner's API key. */
+    val ai: Boolean = false,
+    val aiPrompt: String = "",
+    val ownerId: String = "",
+    /** Mini app (a web page) of a bot, opened inside the messenger. */
+    val miniAppUrl: String = "",
+    /** Bliss coins: earned for likes and comments, spent in the shop. */
+    val coins: Long = 0L,
+    /** Ids of the shop items the user owns (see data/economy/Shop.kt). */
+    val owned: List<String> = emptyList(),
+    /** Equipped nickname style and animated profile header (item ids, empty = default). */
+    val nickColor: String = "",
+    /** Own profile banner bought in the shop: a photo or a video of at most 10 seconds ("image" / "video"). */
+    val bannerUrl: String = "",
+    val bannerType: String = "",
+    val bannerThumb: String = ""
 ) {
+    /** The "video maker" badge shown next to the nickname (bought with the Premium item). */
+    val videoMaker: Boolean get() = "premium" in owned
     val isBot: Boolean get() = bot || username.endsWith("_bot", ignoreCase = true)
+    val isAi: Boolean get() = ai || username.endsWith("_ai", ignoreCase = true)
     val isAdmin: Boolean get() = username.equals(ADMIN_USERNAME, ignoreCase = true)
     val title: String get() = displayName.ifBlank { username }
     fun online(now: Long = System.currentTimeMillis()) = now - lastSeen < 75_000L
@@ -110,12 +129,22 @@ data class Content(
     val h: Int = 0,
     val inlineButtons: List<List<InlineButton>> = emptyList(),
     val miniAppUrl: String = "",
-    val replyToId: String = ""
+    val replyToId: String = "",
+    /** Text written under a photo / file / voice message. */
+    val caption: String = "",
+    /** The message was written by an AI (id) with this display name; the real sender only forwarded it. */
+    val via: String = "",
+    val viaName: String = "",
+    /** Video length in seconds (video messages: path = video URL, text = thumbnail URL). */
+    val dur: Int = 0
 ) {
     fun toJson(): String {
         val o = JSONObject()
             .put("k", kind).put("t", text).put("p", path).put("e", key).put("w", w).put("h", h)
             .put("m", miniAppUrl).put("r", replyToId)
+        if (caption.isNotEmpty()) o.put("c", caption)
+        if (dur > 0) o.put("d", dur)
+        if (via.isNotEmpty()) o.put("v", via).put("vn", viaName)
         if (inlineButtons.isNotEmpty()) {
             val arr = JSONArray()
             for (row in inlineButtons) {
@@ -129,14 +158,15 @@ data class Content(
     }
 
     val preview: String get() = when (kind) {
-        KIND_IMAGE -> "📷 Фото"; KIND_STICKER -> "🙂 Стикер"; KIND_VOICE -> "🎤 Голосовое сообщение"
-        KIND_POLL -> "📊 Опрос"; KIND_FILE -> "📎 Файл"; KIND_CALL -> "📞 Звонок"; else -> text }
+        KIND_IMAGE -> if (caption.isNotBlank()) "📷 $caption" else "📷 Фото"; KIND_VIDEO -> if (caption.isNotBlank()) "🎬 $caption" else "🎬 Видео"; KIND_STICKER -> "🙂 Стикер"; KIND_VOICE -> "🎤 Голосовое сообщение"
+        KIND_POLL -> "📊 Опрос"; KIND_FILE -> if (caption.isNotBlank()) "📎 $caption" else "📎 Файл"; KIND_CALL -> "📞 Звонок"; else -> text }
 
     companion object {
         const val KIND_TEXT = "text"
         const val KIND_IMAGE = "image"
         const val KIND_STICKER = "sticker"
         const val KIND_VOICE = "voice"
+        const val KIND_VIDEO = "video"
         const val KIND_POLL = "poll"
         const val KIND_FILE = "file"
         const val KIND_MINIAPP = "miniapp"
@@ -162,7 +192,7 @@ data class Content(
             return Content(
                 o.optString("k", KIND_TEXT), o.optString("t"), o.optString("p"),
                 o.optString("e"), o.optInt("w"), o.optInt("h"),
-                btnsList, o.optString("m"), o.optString("r")
+                btnsList, o.optString("m"), o.optString("r"), o.optString("c"), o.optString("v"), o.optString("vn"), o.optInt("d")
             )
         }
     }
@@ -202,7 +232,17 @@ fun DocumentSnapshot.toUserProfile(): UserProfile? {
         createdAt = getLong("createdAt") ?: 0L,
         bot = getBoolean("bot") ?: false,
         moderator = getBoolean("moderator") ?: false,
-        pythonCode = getString("pythonCode").orEmpty()
+        pythonCode = getString("pythonCode").orEmpty(),
+        ai = getBoolean("ai") ?: false,
+        aiPrompt = getString("aiPrompt").orEmpty(),
+        ownerId = getString("ownerId").orEmpty(),
+        miniAppUrl = getString("miniAppUrl").orEmpty(),
+        coins = getLong("coins") ?: 0L,
+        owned = (get("owned") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+        nickColor = getString("nickColor").orEmpty(),
+        bannerUrl = getString("bannerUrl").orEmpty(),
+        bannerType = getString("bannerType").orEmpty(),
+        bannerThumb = getString("bannerThumb").orEmpty()
     )
 }
 

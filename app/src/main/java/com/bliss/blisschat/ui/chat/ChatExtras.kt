@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Poll
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -480,13 +481,14 @@ fun PollDialog(onCreate: (String, List<String>) -> Unit, onDismiss: () -> Unit) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AttachSheet(onPhoto: () -> Unit, onCamera: () -> Unit, onPoll: () -> Unit, onMusic: () -> Unit, onFile: () -> Unit, onDismiss: () -> Unit) {
+fun AttachSheet(onPhoto: () -> Unit, onVideo: () -> Unit, onCamera: () -> Unit, onPoll: () -> Unit, onMusic: () -> Unit, onFile: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 20.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             AttachItem(Icons.Filled.Image, "Фото", onPhoto, onDismiss)
+            AttachItem(Icons.Filled.Videocam, "Видео", onVideo, onDismiss)
             AttachItem(Icons.Filled.PhotoCamera, "Камера", onCamera, onDismiss)
             AttachItem(Icons.Filled.Poll, "Опрос", onPoll, onDismiss)
             AttachItem(Icons.Filled.MusicNote, "Музыка", onMusic, onDismiss)

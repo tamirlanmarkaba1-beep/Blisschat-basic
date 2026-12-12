@@ -3,643 +3,162 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>blisschat — Скачать</title>
+  <title>blisschat</title>
+  <meta name="claude:viewport-fit-sides" content="cover">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0f1414;
-      --card: #182120;
-      --card-2: #1f2b2a;
-      --fg: #eef5f4;
-      --muted: #9eb3b0;
-      --accent: #35b9b2;
-      --on-accent: #052321;
-      --line: rgba(255, 255, 255, .10);
-      --frame: #252f2e;
-      --font: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    :root{
+      color-scheme:light;
+      box-sizing:border-box;
+      padding-top:env(safe-area-inset-top,0px);
+      padding-bottom:env(safe-area-inset-bottom,0px);
+      --bg:#d9f3ec; --blob1:#c8eae9; --blob2:#a2e0d1; --fg:#0c2b2a; --muted:#3f6361;
+      --accent:#0e6c6c; --accent-fg:#ffffff; --red:#a91410; --card:#ffffffb8; --line:#0e6c6c26;
+      --font:'Nunito',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
     }
-
-    :root[data-theme="light"] {
-      color-scheme: light;
-      --bg: #f3f7f6;
-      --card: #ffffff;
-      --card-2: #eaf1f0;
-      --fg: #122120;
-      --muted: #526966;
-      --accent: #0f9d95;
-      --on-accent: #ffffff;
-      --line: rgba(18, 33, 32, .12);
-      --frame: #d8e4e2;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-      -webkit-user-select: none;
-      user-select: none;
-    }
-
-    body {
-      background: var(--bg);
-      color: var(--fg);
-      font-family: var(--font);
-      font-size: 16.5px;
-      line-height: 1.55;
-      padding: max(20px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(40px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-      overflow-x: hidden;
-      transition: background-color .28s ease, color .28s ease;
-    }
-
-    img {
-      max-width: 100%;
-      -webkit-touch-callout: none;
-      -webkit-user-drag: none;
-    }
-
-    [hidden] {
-      display: none !important;
-    }
-
-    main {
-      max-width: 760px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 36px;
-    }
-
-    .reveal {
-      opacity: 0;
-      transform: translateY(18px);
-      filter: blur(10px);
-      transition:
-        opacity .65s cubic-bezier(.22, 1, .36, 1),
-        transform .75s cubic-bezier(.22, 1, .36, 1),
-        filter 1s cubic-bezier(.22, 1, .36, 1);
-    }
-
-    .reveal.is-visible {
-      opacity: 1;
-      transform: translateY(0);
-      filter: blur(0);
-    }
-
-    .topbar {
-      display: flex;
-      justify-content: flex-end;
-    }
-
-    .theme-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 8px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: var(--card);
-      color: var(--fg);
-      font: 700 13.5px var(--font);
-      cursor: pointer;
-    }
-
-    .hero {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 14px;
-    }
-
-    .mark {
-      width: min(38vw, 144px);
-      height: auto;
-      border-radius: 36px;
-    }
-
-    h1 {
-      font-size: clamp(36px, 8vw, 54px);
-      line-height: 1.05;
-      font-weight: 800;
-      letter-spacing: -.02em;
-    }
-
-    .tag {
-      max-width: 30ch;
-      font-size: clamp(17px, 3.6vw, 20px);
-      color: var(--muted);
-    }
-
-    .cta {
-      display: inline-flex;
-      align-items: center;
-      gap: 11px;
-      margin-top: 8px;
-      padding: 16px 30px;
-      border-radius: 999px;
-      background: var(--accent);
-      color: var(--on-accent);
-      font: 800 17.5px var(--font);
-      text-decoration: none;
-      box-shadow: 0 12px 26px rgba(53, 185, 178, .28);
-      transition: transform .18s cubic-bezier(.3, 1.5, .5, 1), filter .18s ease;
-    }
-
-    .cta:hover {
-      filter: brightness(1.05);
-      transform: translateY(-2px);
-    }
-
-    .cta:active {
-      transform: scale(.97);
-    }
-
-    .cta svg {
-      width: 21px;
-      height: 21px;
-    }
-
-    .meta {
-      list-style: none;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 6px 14px;
-      font-size: 14px;
-      color: var(--muted);
-    }
-
-    .meta li + li::before {
-      content: "·";
-      margin-right: 14px;
-    }
-
-    .notice {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      padding: 12px 16px;
-      font-size: 14px;
-      color: var(--muted);
-      text-align: center;
-    }
-
-    .sec-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-
-    h2 {
-      font-size: clamp(22px, 4.6vw, 28px);
-      font-weight: 800;
-      letter-spacing: -.015em;
-    }
-
-    .sec-sub {
-      font-size: 14px;
-      color: var(--muted);
-    }
-
-    .shots-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 26px 16px;
-      align-items: start;
-    }
-
-    .shot-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      text-align: center;
-      min-width: 0;
-    }
-
-    .phone-stage {
-      width: 100%;
-      max-width: 196px;
-      perspective: 820px;
-      padding: 10px 6px;
-    }
-
-    .phone-3d {
-      --rx: 0deg;
-      --ry: 0deg;
-      --px: 0px;
-      --py: 0px;
-      position: relative;
-      width: 100%;
-      background: var(--frame);
-      border-radius: 30px;
-      padding: 7px;
-      border: 1.5px solid var(--line);
-      box-shadow: 0 22px 42px rgba(0, 0, 0, .42);
-      transform-style: preserve-3d;
-      transform: rotateX(var(--rx)) rotateY(var(--ry));
-      cursor: pointer;
-      touch-action: pan-y;
-    }
-
-    .phone-base {
-      position: relative;
-      border-radius: 23px;
-      overflow: hidden;
-      aspect-ratio: 9 / 19.2;
-      background: var(--card-2);
-      transform: translateZ(6px);
-    }
-
-    .photo-slice {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      pointer-events: none;
-    }
-
-    .slice-top {
-      z-index: 2;
-      clip-path: inset(0% 0% 72% 0% round 22px 22px 6px 6px);
-      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .42));
-      transform: translate3d(calc(var(--px) * 1.1), calc(var(--py) * 1.1), 22px);
-    }
-
-    .slice-mid {
-      z-index: 3;
-      clip-path: inset(28% 0% 34% 0% round 10px);
-      filter: drop-shadow(0 10px 16px rgba(0, 0, 0, .50));
-      transform: translate3d(calc(var(--px) * 2.0), calc(var(--py) * 2.0), 40px);
-    }
-
-    .slice-bottom {
-      z-index: 4;
-      clip-path: inset(66% 0% 0% 0% round 6px 6px 22px 22px);
-      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, .58));
-      transform: translate3d(calc(var(--px) * 2.8), calc(var(--py) * 2.8), 58px);
-    }
-
-    .shot-title {
-      font-size: 14.5px;
-      font-weight: 700;
-    }
-
-    .shot-desc {
-      margin-top: 2px;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-
-    .feat {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-      gap: 14px;
-    }
-
-    .f {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 26px;
-      padding: 20px 22px;
-    }
-
-    .f h3 {
-      font-size: 18px;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-
-    .f p {
-      font-size: 15px;
-      color: var(--muted);
-    }
-
-    ol {
-      list-style: none;
-      display: grid;
-      gap: 12px;
-      counter-reset: s;
-    }
-
-    ol li {
-      counter-increment: s;
-      display: flex;
-      gap: 15px;
-      align-items: flex-start;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 24px;
-      padding: 16px 18px;
-    }
-
-    ol li::before {
-      content: counter(s);
-      flex: none;
-      width: 34px;
-      height: 34px;
-      border-radius: 12px;
-      background: var(--accent);
-      color: var(--on-accent);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-    }
-
-    ol b {
-      display: block;
-      font-weight: 700;
-    }
-
-    ol span {
-      font-size: 15px;
-      color: var(--muted);
-    }
-
-    details {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      padding: 14px 18px;
-    }
-
-    details + details {
-      margin-top: 10px;
-    }
-
-    summary {
-      cursor: pointer;
-      font-weight: 700;
-      list-style: none;
-    }
-
-    details p {
-      margin-top: 10px;
-      font-size: 15px;
-      color: var(--muted);
-    }
-
-    .hash-box {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin-top: 10px;
-    }
-
-    .hash-code {
-      flex: 1 1 200px;
-      word-break: break-all;
-      font-family: ui-monospace, Menlo, Consolas, monospace;
-      font-size: 13px;
-      padding: 10px 12px;
-      border-radius: 14px;
-      background: var(--card-2);
-      border: 1px solid var(--line);
-    }
-
-    .copy-btn {
-      padding: 9px 15px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: var(--card-2);
-      color: var(--fg);
-      font: 700 13px var(--font);
-      cursor: pointer;
-    }
-
-    .lightbox {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(0, 0, 0, .78);
-      display: grid;
-      place-items: center;
-      padding: 18px;
-    }
-
-    .lightbox-box {
-      position: relative;
-      max-width: 330px;
-      width: 100%;
-      background: var(--frame);
-      border-radius: 34px;
-      padding: 10px;
-      text-align: center;
-    }
-
-    .lightbox-screen {
-      border-radius: 26px;
-      overflow: hidden;
-      aspect-ratio: 9 / 19.2;
-      background: var(--card-2);
-    }
-
-    .lightbox-screen img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .lightbox-caption {
-      margin-top: 10px;
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .lightbox-close {
-      position: absolute;
-      top: -12px;
-      right: -12px;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      border: 1px solid var(--line);
-      background: var(--card);
-      color: var(--fg);
-      font: 700 16px var(--font);
-      cursor: pointer;
-    }
-
-    footer {
-      text-align: center;
-      font-size: 13.5px;
-      color: var(--muted);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .reveal, .reveal.is-visible {
-        opacity: 1;
-        transform: none;
-        filter: none;
-        transition: none;
-      }
-      .cta {
-        transition: none;
+    @media (prefers-color-scheme:dark){
+      :root:not([data-theme="light"]){
+        color-scheme:dark;
+        --bg:#0b1110; --blob1:#10302e; --blob2:#14403a; --fg:#e4f4f0; --muted:#9bbab5;
+        --accent:#58d3c4; --accent-fg:#06201d; --red:#ff6b5e; --card:#16221fcc; --line:#58d3c433;
       }
     }
+    :root[data-theme="dark"]{
+      color-scheme:dark;
+      --bg:#0b1110; --blob1:#10302e; --blob2:#14403a; --fg:#e4f4f0; --muted:#9bbab5;
+      --accent:#58d3c4; --accent-fg:#06201d; --red:#ff6b5e; --card:#16221fcc; --line:#58d3c433;
+    }
+    :root[data-theme="light"]{
+      color-scheme:light;
+    }
+    html{scroll-padding-top:env(safe-area-inset-top,0px)}
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background:var(--bg);color:var(--fg);font-family:var(--font);font-size:17px;line-height:1.55;
+      padding-left:max(16px,env(safe-area-inset-left,0px));
+      padding-right:max(16px,env(safe-area-inset-right,0px));
+      padding-block:0;overflow-x:hidden;position:relative;
+    }
+    img{max-width:100%}
+    [hidden]:not([hidden=until-found i]){display:none!important}
+    .blob{position:absolute;z-index:0;pointer-events:none;border-radius:46% 54% 58% 42%/50% 44% 56% 50%}
+    .b1{width:min(80vw,620px);aspect-ratio:1;background:var(--blob1);top:-18vw;left:-14vw;rotate:-12deg}
+    .b2{width:min(70vw,520px);aspect-ratio:1;background:var(--blob2);top:300px;right:-22vw;rotate:20deg}
+    main{position:relative;z-index:1;max-width:720px;margin:0 auto;padding-block:28px 40px;display:flex;flex-direction:column;gap:52px}
+    .topbar{display:flex;justify-content:flex-end}
+    .theme-btn{
+      display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;
+      background:var(--card);border:1px solid var(--line);color:var(--fg);
+      font:700 14px var(--font);cursor:pointer;transition:transform .15s ease;
+    }
+    .theme-btn:hover{transform:translateY(-1px)}
+    .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}
+    .mark{width:min(46vw,190px);height:auto;filter:drop-shadow(0 14px 22px #0e6c6c33)}
+    h1{font-size:clamp(40px,9vw,64px);line-height:1;margin:6px 0 0;font-weight:900;letter-spacing:-.02em}
+    .tag{max-width:30ch;margin:0;font-size:clamp(18px,3.8vw,22px);color:var(--muted);font-weight:600;text-wrap:balance}
+    .cta{
+      display:inline-flex;align-items:center;gap:12px;margin-top:14px;padding:18px 34px;border-radius:999px;
+      background:var(--accent);color:var(--accent-fg);font:800 19px var(--font);text-decoration:none;
+      transition:transform .2s cubic-bezier(.3,1.5,.5,1),box-shadow .2s;box-shadow:0 10px 24px #0e6c6c40;
+    }
+    .cta:hover{transform:translateY(-2px) scale(1.03)}
+    .cta:active{transform:scale(.97)}
+    .cta:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+    .cta svg{width:24px;height:24px}
+    .meta{font-size:14px;color:var(--muted);font-weight:600;display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin:0;padding:0;list-style:none}
+    .meta li+li::before{content:"·";margin-right:16px}
+    .notice{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px 18px;font-size:15px;color:var(--muted);text-align:center}
+    h2{font-size:clamp(24px,5vw,30px);margin:0 0 18px;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
+    .feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+    .f{background:var(--card);border:1px solid var(--line);padding:20px 22px;border-radius:30px 30px 30px 10px;min-width:0}
+    .f:nth-child(even){border-radius:30px 30px 10px 30px}
+    .f h3{margin:0 0 4px;font-size:18px;font-weight:800}
+    .f p{margin:0;color:var(--muted);font-size:16px}
+    ol{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
+    ol li{counter-increment:s;display:flex;gap:16px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:16px 20px;min-width:0}
+    ol li::before{content:counter(s);flex:none;width:36px;height:36px;border-radius:44% 56% 52% 48%/50% 46% 54% 50%;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font-weight:900}
+    ol b{display:block;font-weight:800}
+    ol span{color:var(--muted);font-size:16px}
+    details{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px 20px}
+    details+details{margin-top:10px}
+    summary{cursor:pointer;font-weight:800}
+    details p{margin:10px 0 0;color:var(--muted);font-size:16px}
+    .hash-box{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}
+    .hash-code{
+      flex:1 1 220px;word-break:break-all;font-family:ui-monospace,Menlo,Consolas,monospace;
+      font-size:14px;color:var(--fg);background:var(--bg);padding:10px 12px;border-radius:14px;border:1px solid var(--line);
+    }
+    .copy-btn{
+      padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--accent);
+      color:var(--accent-fg);font:700 13px var(--font);cursor:pointer;
+    }
+    footer{text-align:center;font-size:14px;color:var(--muted);padding-bottom:12px}
+    .rb{display:block;height:8px;border-radius:99px;margin:18px auto 0;width:min(240px,60%);background:linear-gradient(90deg,#e5484d,#f5a524,#f2e12b,#3ccf7c,#2bb5e8,#6a5cf5,#d357e6,#e5484d)}
+    @media (prefers-reduced-motion:reduce){*{transition:none!important}}
   </style>
 </head>
 <body>
+  <div class="blob b1"></div><div class="blob b2"></div>
   <main>
-    <div class="topbar reveal">
-      <button class="theme-btn" id="themeToggle" type="button" aria-label="Сменить тему">
-        <span id="themeIcon">☀️</span>
-        <span id="themeLabel">Светлая</span>
+    <div class="topbar">
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="Переключить тему">
+        <span id="themeIcon">🌙</span>
+        <span id="themeLabel">Тёмная</span>
       </button>
     </div>
 
-    <section class="hero reveal">
-      <svg class="mark" viewBox="0 0 120 120" role="img" aria-label="Значок blisschat">
-        <defs>
-          <linearGradient id="blissRingGrad" x1="60" y1="22" x2="60" y2="108" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#0d6c6c" />
-            <stop offset="48%" stop-color="#5c2824" />
-            <stop offset="100%" stop-color="#b5110d" />
-          </linearGradient>
-        </defs>
-        <rect width="120" height="120" rx="30" fill="#a8e2d4" />
-        <path d="M-8,-8 L64,-8 C54,14 34,26 12,26 C2,26 -4,22 -8,18 Z" fill="#cbece4" />
-        <path d="M128,48 L128,128 L56,128 C64,104 82,86 102,74 C112,68 120,58 128,48 Z" fill="#5b6f6f" />
-        <line x1="62" y1="34" x2="77" y2="17" stroke="#0d6c6c" stroke-width="9.5" stroke-linecap="round" />
-        <path id="blissFlowerPath" fill="url(#blissRingGrad)" fill-rule="evenodd" />
+    <section class="hero">
+      <svg class="mark" viewBox="0 0 108 108" role="img" aria-label="Значок blisschat">
+        <defs><linearGradient id="g" x1="54" y1="32.40" x2="54" y2="88.00" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0e6c6c"/><stop offset="1" stop-color="#a91410"/></linearGradient></defs>
+        <rect width="108" height="108" rx="28" fill="#a2e0d1"/>
+        <path d="M0,28 C20,24 40,12 54,0 H0 Z" fill="#c8eae9"/>
+        <path d="M108,56 C92,60 80,70 70,108 H108 Z" fill="#697b7b"/>
+        <path d="M53.68,30.64 L59.84,24.24" stroke="#0e6c6c" stroke-width="6.80" stroke-linecap="round" fill="none"/>
+        <path d="M84.00,54.00 L83.98,54.52 L83.93,55.05 L83.83,55.56 L83.70,56.08 L83.54,56.58 L83.33,57.08 L83.10,57.57 L82.83,58.05 L82.53,58.52 L82.20,58.97 L81.84,59.41 L81.47,59.84 L81.09,60.25 L80.74,60.67 L80.51,61.10 L80.49,61.60 L80.58,62.13 L80.71,62.68 L80.82,63.23 L80.91,63.79 L80.97,64.35 L80.99,64.91 L80.99,65.46 L80.95,66.00 L80.87,66.53 L80.76,67.05 L80.62,67.56 L80.44,68.06 L80.23,68.54 L79.98,69.00 L79.70,69.44 L79.39,69.87 L79.05,70.27 L78.68,70.65 L78.29,71.01 L77.86,71.34 L77.41,71.64 L76.94,71.92 L76.45,72.18 L75.94,72.41 L75.41,72.61 L74.87,72.79 L74.33,72.96 L73.82,73.14 L73.41,73.41 L73.14,73.82 L72.96,74.33 L72.79,74.87 L72.61,75.41 L72.41,75.94 L72.18,76.45 L71.92,76.94 L71.64,77.41 L71.34,77.86 L71.01,78.29 L70.65,78.68 L70.27,79.05 L69.87,79.39 L69.44,79.70 L69.00,79.98 L68.54,80.23 L68.06,80.44 L67.56,80.62 L67.05,80.76 L66.53,80.87 L66.00,80.95 L65.46,80.99 L64.91,80.99 L64.35,80.97 L63.79,80.91 L63.23,80.82 L62.68,80.71 L62.13,80.58 L61.60,80.49 L61.10,80.51 L60.67,80.74 L60.25,81.09 L59.84,81.47 L59.41,81.84 L58.97,82.20 L58.52,82.53 L58.05,82.83 L57.57,83.10 L57.08,83.33 L56.58,83.54 L56.08,83.70 L55.56,83.83 L55.05,83.93 L54.52,83.98 L54.00,84.00 L53.48,83.98 L52.95,83.93 L52.44,83.83 L51.92,83.70 L51.42,83.54 L50.92,83.33 L50.43,83.10 L49.95,82.83 L49.48,82.53 L49.03,82.20 L48.59,81.84 L48.16,81.47 L47.75,81.09 L47.33,80.74 L46.90,80.51 L46.40,80.49 L45.87,80.58 L45.32,80.71 L44.77,80.82 L44.21,80.91 L43.65,80.97 L43.09,80.99 L42.54,80.99 L42.00,80.95 L41.47,80.87 L40.95,80.76 L40.44,80.62 L39.94,80.44 L39.46,80.23 L39.00,79.98 L38.56,79.70 L38.13,79.39 L37.73,79.05 L37.35,78.68 L36.99,78.29 L36.66,77.86 L36.36,77.41 L36.08,76.94 L35.82,76.45 L35.59,75.94 L35.39,75.41 L35.21,74.87 L35.04,74.33 L34.86,73.82 L34.59,73.41 L34.18,73.14 L33.67,72.96 L33.13,72.79 L32.59,72.61 L32.06,72.41 L31.55,72.18 L31.06,71.92 L30.59,71.64 L30.14,71.34 L29.71,71.01 L29.32,70.65 L28.95,70.27 L28.61,69.87 L28.30,69.44 L28.02,69.00 L27.77,68.54 L27.56,68.06 L27.38,67.56 L27.24,67.05 L27.13,66.53 L27.05,66.00 L27.01,65.46 L27.01,64.91 L27.03,64.35 L27.09,63.79 L27.18,63.23 L27.29,62.68 L27.42,62.13 L27.51,61.60 L27.49,61.10 L27.26,60.67 L26.91,60.25 L26.53,59.84 L26.16,59.41 L25.80,58.97 L25.47,58.52 L25.17,58.05 L24.90,57.57 L24.67,57.08 L24.46,56.58 L24.30,56.08 L24.17,55.56 L24.07,55.05 L24.02,54.52 L24.00,54.00 L24.02,53.48 L24.07,52.95 L24.17,52.44 L24.30,51.92 L24.46,51.42 L24.67,50.92 L24.90,50.43 L25.17,49.95 L25.47,49.48 L25.80,49.03 L26.16,48.59 L26.53,48.16 L26.91,47.75 L27.26,47.33 L27.49,46.90 L27.51,46.40 L27.42,45.87 L27.29,45.32 L27.18,44.77 L27.09,44.21 L27.03,43.65 L27.01,43.09 L27.01,42.54 L27.05,42.00 L27.13,41.47 L27.24,40.95 L27.38,40.44 L27.56,39.94 L27.77,39.46 L28.02,39.00 L28.30,38.56 L28.61,38.13 L28.95,37.73 L29.32,37.35 L29.71,36.99 L30.14,36.66 L30.59,36.36 L31.06,36.08 L31.55,35.82 L32.06,35.59 L32.59,35.39 L33.13,35.21 L33.67,35.04 L34.18,34.86 L34.59,34.59 L34.86,34.18 L35.04,33.67 L35.21,33.13 L35.39,32.59 L35.59,32.06 L35.82,31.55 L36.08,31.06 L36.36,30.59 L36.66,30.14 L36.99,29.71 L37.35,29.32 L37.73,28.95 L38.13,28.61 L38.56,28.30 L39.00,28.02 L39.46,27.77 L39.94,27.56 L40.44,27.38 L40.95,27.24 L41.47,27.13 L42.00,27.05 L42.54,27.01 L43.09,27.01 L43.65,27.03 L44.21,27.09 L44.77,27.18 L45.32,27.29 L45.87,27.42 L46.40,27.51 L46.90,27.49 L47.33,27.26 L47.75,26.91 L48.16,26.53 L48.59,26.16 L49.03,25.80 L49.48,25.47 L49.95,25.17 L50.43,24.90 L50.92,24.67 L51.42,24.46 L51.92,24.30 L52.44,24.17 L52.95,24.07 L53.48,24.02 L54.00,24.00 L54.52,24.02 L55.05,24.07 L55.56,24.17 L56.08,24.30 L56.58,24.46 L57.08,24.67 L57.57,24.90 L58.05,25.17 L58.52,25.47 L58.97,25.80 L59.41,26.16 L59.84,26.53 L60.25,26.91 L60.67,27.26 L61.10,27.49 L61.60,27.51 L62.13,27.42 L62.68,27.29 L63.23,27.18 L63.79,27.09 L64.35,27.03 L64.91,27.01 L65.46,27.01 L66.00,27.05 L66.53,27.13 L67.05,27.24 L67.56,27.38 L68.06,27.56 L68.54,27.77 L69.00,28.02 L69.44,28.30 L69.87,28.61 L70.27,28.95 L70.65,29.32 L71.01,29.71 L71.34,30.14 L71.64,30.59 L71.92,31.06 L72.18,31.55 L72.41,32.06 L72.61,32.59 L72.79,33.13 L72.96,33.67 L73.14,34.18 L73.41,34.59 L73.82,34.86 L74.33,35.04 L74.87,35.21 L75.41,35.39 L75.94,35.59 L76.45,35.82 L76.94,36.08 L77.41,36.36 L77.86,36.66 L78.29,36.99 L78.68,37.35 L79.05,37.73 L79.39,38.13 L79.70,38.56 L79.98,39.00 L80.23,39.46 L80.44,39.94 L80.62,40.44 L80.76,40.95 L80.87,41.47 L80.95,42.00 L80.99,42.54 L80.99,43.09 L80.97,43.65 L80.91,44.21 L80.82,44.77 L80.71,45.32 L80.58,45.87 L80.49,46.40 L80.51,46.90 L80.74,47.33 L81.09,47.75 L81.47,48.16 L81.84,48.59 L82.20,49.03 L82.53,49.48 L82.83,49.95 L83.10,50.43 L83.33,50.92 L83.54,51.42 L83.70,51.92 L83.83,52.44 L83.93,52.95 L83.98,53.48 Z M68.59,53.75 L68.56,53.49 L68.51,53.24 L68.45,52.99 L68.36,52.74 L68.26,52.50 L68.14,52.26 L68.01,52.03 L67.85,51.81 L67.69,51.59 L67.50,51.37 L67.31,51.17 L67.12,50.97 L66.94,50.77 L66.83,50.56 L66.82,50.32 L66.88,50.06 L66.94,49.79 L67.01,49.52 L67.06,49.25 L67.09,48.97 L67.11,48.70 L67.12,48.43 L67.10,48.17 L67.07,47.91 L67.02,47.65 L66.95,47.40 L66.87,47.16 L66.76,46.93 L66.64,46.70 L66.51,46.48 L66.36,46.28 L66.19,46.08 L66.01,45.90 L65.81,45.73 L65.60,45.57 L65.38,45.43 L65.15,45.29 L64.90,45.17 L64.65,45.07 L64.38,44.97 L64.12,44.89 L63.85,44.82 L63.60,44.73 L63.39,44.61 L63.27,44.40 L63.18,44.15 L63.11,43.88 L63.03,43.62 L62.93,43.35 L62.83,43.10 L62.71,42.85 L62.57,42.62 L62.43,42.40 L62.27,42.19 L62.10,41.99 L61.92,41.81 L61.72,41.64 L61.52,41.49 L61.30,41.36 L61.07,41.24 L60.84,41.13 L60.60,41.05 L60.35,40.98 L60.09,40.93 L59.83,40.90 L59.57,40.88 L59.30,40.89 L59.03,40.91 L58.75,40.94 L58.48,40.99 L58.21,41.06 L57.94,41.12 L57.68,41.18 L57.44,41.17 L57.23,41.06 L57.03,40.88 L56.83,40.69 L56.63,40.50 L56.41,40.31 L56.19,40.15 L55.97,39.99 L55.74,39.86 L55.50,39.74 L55.26,39.64 L55.01,39.55 L54.76,39.49 L54.51,39.44 L54.25,39.41 L54.00,39.40 L53.75,39.41 L53.49,39.44 L53.24,39.49 L52.99,39.55 L52.74,39.64 L52.50,39.74 L52.26,39.86 L52.03,39.99 L51.81,40.15 L51.59,40.31 L51.37,40.50 L51.17,40.69 L50.97,40.88 L50.77,41.06 L50.56,41.17 L50.32,41.18 L50.06,41.12 L49.79,41.06 L49.52,40.99 L49.25,40.94 L48.97,40.91 L48.70,40.89 L48.43,40.88 L48.17,40.90 L47.91,40.93 L47.65,40.98 L47.40,41.05 L47.16,41.13 L46.93,41.24 L46.70,41.36 L46.48,41.49 L46.28,41.64 L46.08,41.81 L45.90,41.99 L45.73,42.19 L45.57,42.40 L45.43,42.62 L45.29,42.85 L45.17,43.10 L45.07,43.35 L44.97,43.62 L44.89,43.88 L44.82,44.15 L44.73,44.40 L44.61,44.61 L44.40,44.73 L44.15,44.82 L43.88,44.89 L43.62,44.97 L43.35,45.07 L43.10,45.17 L42.85,45.29 L42.62,45.43 L42.40,45.57 L42.19,45.73 L41.99,45.90 L41.81,46.08 L41.64,46.28 L41.49,46.48 L41.36,46.70 L41.24,46.93 L41.13,47.16 L41.05,47.40 L40.98,47.65 L40.93,47.91 L40.90,48.17 L40.88,48.43 L40.89,48.70 L40.91,48.97 L40.94,49.25 L40.99,49.52 L41.06,49.79 L41.12,50.06 L41.18,50.32 L41.17,50.56 L41.06,50.77 L40.88,50.97 L40.69,51.17 L40.50,51.37 L40.31,51.59 L40.15,51.81 L39.99,52.03 L39.86,52.26 L39.74,52.50 L39.64,52.74 L39.55,52.99 L39.49,53.24 L39.44,53.49 L39.41,53.75 L39.40,54.00 L39.41,54.25 L39.44,54.51 L39.49,54.76 L39.55,55.01 L39.64,55.26 L39.74,55.50 L39.86,55.74 L39.99,55.97 L40.15,56.19 L40.31,56.41 L40.50,56.63 L40.69,56.83 L40.88,57.03 L41.06,57.23 L41.17,57.44 L41.18,57.68 L41.12,57.94 L41.06,58.21 L40.99,58.48 L40.94,58.75 L40.91,59.03 L40.89,59.30 L40.88,59.57 L40.90,59.83 L40.93,60.09 L40.98,60.35 L41.05,60.60 L41.13,60.84 L41.24,61.07 L41.36,61.30 L41.49,61.52 L41.64,61.72 L41.81,61.92 L41.99,62.10 L42.19,62.27 L42.40,62.43 L42.62,62.57 L42.85,62.71 L43.10,62.83 L43.35,62.93 L43.62,63.03 L43.88,63.11 L44.15,63.18 L44.40,63.27 L44.61,63.39 L44.73,63.60 L44.82,63.85 L44.89,64.12 L44.97,64.38 L45.07,64.65 L45.17,64.90 L45.29,65.15 L45.43,65.38 L45.57,65.60 L45.73,65.81 L45.90,66.01 L46.08,66.19 L46.28,66.36 L46.48,66.51 L46.70,66.64 L46.93,66.76 L47.16,66.87 L47.40,66.95 L47.65,67.02 L47.91,67.07 L48.17,67.10 L48.43,67.12 L48.70,67.11 L48.97,67.09 L49.25,67.06 L49.52,67.01 L49.79,66.94 L50.06,66.88 L50.32,66.82 L50.56,66.83 L50.77,66.94 L50.97,67.12 L51.17,67.31 L51.37,67.50 L51.59,67.69 L51.81,67.85 L52.03,68.01 L52.26,68.14 L52.50,68.26 L52.74,68.36 L52.99,68.45 L53.24,68.51 L53.49,68.56 L53.75,68.59 L54.00,68.60 L54.25,68.59 L54.51,68.56 L54.76,68.51 L55.01,68.45 L55.26,68.36 L55.50,68.26 L55.74,68.14 L55.97,68.01 L56.19,67.85 L56.41,67.69 L56.63,67.50 L56.83,67.31 L57.03,67.12 L57.23,66.94 L57.44,66.83 L57.68,66.82 L57.94,66.88 L58.21,66.94 L58.48,67.01 L58.75,67.06 L59.03,67.09 L59.30,67.11 L59.57,67.12 L59.83,67.10 L60.09,67.07 L60.35,67.02 L60.60,66.95 L60.84,66.87 L61.07,66.76 L61.30,66.64 L61.52,66.51 L61.72,66.36 L61.92,66.19 L62.10,66.01 L62.27,65.81 L62.43,65.60 L62.57,65.38 L62.71,65.15 L62.83,64.90 L62.93,64.65 L63.03,64.38 L63.11,64.12 L63.18,63.85 L63.27,63.60 L63.39,63.39 L63.60,63.27 L63.85,63.18 L64.12,63.11 L64.38,63.03 L64.65,62.93 L64.90,62.83 L65.15,62.71 L65.38,62.57 L65.60,62.43 L65.81,62.27 L66.01,62.10 L66.19,61.92 L66.36,61.72 L66.51,61.52 L66.64,61.30 L66.76,61.07 L66.87,60.84 L66.95,60.60 L67.02,60.35 L67.07,60.09 L67.10,59.83 L67.12,59.57 L67.11,59.30 L67.09,59.03 L67.06,58.75 L67.01,58.48 L66.94,58.21 L66.88,57.94 L66.82,57.68 L66.83,57.44 L66.94,57.23 L67.12,57.03 L67.31,56.83 L67.50,56.63 L67.69,56.41 L67.85,56.19 L68.01,55.97 L68.14,55.74 L68.26,55.50 L68.36,55.26 L68.45,55.01 L68.51,54.76 L68.56,54.51 L68.59,54.25 L68.60,54.00 Z" fill="url(#g)"/>
       </svg>
-
       <h1>blisschat</h1>
-      <p class="tag">Мессенджер, который читаете только вы</p>
+      <p class="tag">Мессенджер, который читаете только вы. Шифрование, звонки и ваш цвет.</p>
       <a class="cta" id="dl" href="https://github.com/tamirlanmarkaba1-beep/BlissAi/releases/download/Messenger/app-debug.apk" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 20h14"/></svg>
-        <span>Скачать для Android</span>
+        Скачать для Android
       </a>
       <ul class="meta" id="meta">
         <li id="verMeta">Версия 2.0.0</li>
         <li>Android 8.0 и новее</li>
         <li id="sizeMeta">APK, 61,7 МБ</li>
       </ul>
+      <div class="rb" aria-hidden="true"></div>
     </section>
 
-    <div class="notice reveal" id="warn" hidden></div>
+    <div class="notice" id="warn" hidden></div>
 
-    <section class="reveal">
-      <div class="sec-head">
-        <h2>3D-экраны по слоям</h2>
-        <p class="sec-sub">Слои выходят в объём · Нажмите для просмотра</p>
-      </div>
-
-      <div class="shots-grid">
-        <div class="shot-item reveal">
-          <div class="phone-stage">
-            <div class="phone-3d" role="button" tabindex="0" data-phase="0" data-shot="Screenshot_20261125_105603_blisschat.jpg" data-caption="Лента чатов, категории, боты и нижняя панель">
-              <div class="phone-base">
-                <img class="photo-slice" src="Screenshot_20261125_105603_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-top" src="Screenshot_20261125_105603_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-mid" src="Screenshot_20261125_105603_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-bottom" src="Screenshot_20261125_105603_blisschat.jpg" alt="" draggable="false" loading="lazy">
-              </div>
-            </div>
-          </div>
-          <div>
-            <p class="shot-title">Лента чатов</p>
-            <p class="shot-desc">Категории, каналы и боты</p>
-          </div>
-        </div>
-
-        <div class="shot-item reveal">
-          <div class="phone-stage">
-            <div class="phone-3d" role="button" tabindex="0" data-phase="1.5" data-shot="Screenshot_20261125_105658_blisschat.jpg" data-caption="Личный диалог с зашифрованным закрепом и реакциями">
-              <div class="phone-base">
-                <img class="photo-slice" src="Screenshot_20261125_105658_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-top" src="Screenshot_20261125_105658_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-mid" src="Screenshot_20261125_105658_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-bottom" src="Screenshot_20261125_105658_blisschat.jpg" alt="" draggable="false" loading="lazy">
-              </div>
-            </div>
-          </div>
-          <div>
-            <p class="shot-title">Диалог и шифр</p>
-            <p class="shot-desc">Закрепы, ответы и реакции</p>
-          </div>
-        </div>
-
-        <div class="shot-item reveal">
-          <div class="phone-stage">
-            <div class="phone-3d" role="button" tabindex="0" data-phase="3.1" data-shot="Screenshot_20261125_105708_blisschat.jpg" data-caption="Профиль пользователя, значки и вкладки медиа">
-              <div class="phone-base">
-                <img class="photo-slice" src="Screenshot_20261125_105708_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-top" src="Screenshot_20261125_105708_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-mid" src="Screenshot_20261125_105708_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-bottom" src="Screenshot_20261125_105708_blisschat.jpg" alt="" draggable="false" loading="lazy">
-              </div>
-            </div>
-          </div>
-          <div>
-            <p class="shot-title">Профиль и медиа</p>
-            <p class="shot-desc">Значки и вложения по вкладкам</p>
-          </div>
-        </div>
-
-        <div class="shot-item reveal">
-          <div class="phone-stage">
-            <div class="phone-3d" role="button" tabindex="0" data-phase="4.7" data-shot="Screenshot_20261125_105716_blisschat.jpg" data-caption="Настройки темы, ключей шифрования, плагинов и стикеров">
-              <div class="phone-base">
-                <img class="photo-slice" src="Screenshot_20261125_105716_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-top" src="Screenshot_20261125_105716_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-mid" src="Screenshot_20261125_105716_blisschat.jpg" alt="" draggable="false" loading="lazy">
-                <img class="photo-slice slice-bottom" src="Screenshot_20261125_105716_blisschat.jpg" alt="" draggable="false" loading="lazy">
-              </div>
-            </div>
-          </div>
-          <div>
-            <p class="shot-title">Настройки</p>
-            <p class="shot-desc">Цвета, ключи и плагины</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="reveal">
-      <div class="sec-head">
-        <h2>Что внутри</h2>
-        <p class="sec-sub">Всё для быстрой и приватной переписки</p>
-      </div>
+    <section>
+      <h2>Что внутри</h2>
       <div class="feat">
-        <div class="f reveal"><h3>Сквозное шифрование</h3><p>Сообщения, фото и звонки шифруются на вашем телефоне. Сервер видит только набор непонятных символов.</p></div>
-        <div class="f reveal"><h3>Аудио и видеозвонки</h3><p>Прямое соединение между телефонами. Микрофон, динамик, смена камеры, завершение вызова.</p></div>
-        <div class="f reveal"><h3>Группы и значки</h3><p>Галочки доставки и прочтения, реакции, удаление у всех или только у себя, значки верификации.</p></div>
-        <div class="f reveal"><h3>Свой цвет</h3><p>Настраивайте акценты интерфейса под себя и переключайтесь между тёмной и светлой темой.</p></div>
+        <div class="f"><h3>Сквозное шифрование</h3><p>Сообщения, фото и звонки шифруются на вашем телефоне. Сервер видит только набор непонятных символов.</p></div>
+        <div class="f"><h3>Аудио и видеозвонки</h3><p>Прямое соединение между телефонами. Микрофон, динамик, смена камеры, завершение вызова.</p></div>
+        <div class="f"><h3>Группы и значки</h3><p>Галочки доставки и прочтения, реакции, удаление у всех или только у себя, значки верификации.</p></div>
+        <div class="f"><h3>Ваш цвет</h3><p>Один ползунок меняет акценты и свечение фона по всему спектру, от красного до фиолетового.</p></div>
       </div>
     </section>
 
-    <section class="reveal">
-      <div class="sec-head">
-        <h2>Как установить</h2>
-        <p class="sec-sub">Три простых шага на Android</p>
-      </div>
+    <section>
+      <h2>Как установить</h2>
       <ol>
-        <li class="reveal"><div><b>Скачайте файл</b><span>Нажмите кнопку выше. Телефон сохранит app-debug.apk в загрузки.</span></div></li>
-        <li class="reveal"><div><b>Разрешите установку</b><span>Если Android спросит, включите «Установка из неизвестных источников» для браузера, которым скачали файл.</span></div></li>
-        <li class="reveal"><div><b>Откройте файл и войдите</b><span>Нажмите «Установить», затем войдите по email или через Google.</span></div></li>
+        <li><div><b>Скачайте файл</b><span>Нажмите кнопку выше. Телефон сохранит app-debug.apk в загрузки.</span></div></li>
+        <li><div><b>Разрешите установку</b><span>Если Android спросит, включите «Установка из неизвестных источников» для браузера, которым скачали файл.</span></div></li>
+        <li><div><b>Откройте файл и войдите</b><span>Нажмите «Установить», затем войдите по email или через Google.</span></div></li>
       </ol>
     </section>
 
-    <section class="reveal">
-      <div class="sec-head">
-        <h2>Частые вопросы</h2>
-        <p class="sec-sub">Коротко о работе приложения</p>
-      </div>
-      <details class="reveal"><summary>Почему Android предупреждает об установке?</summary><p>Приложение ставится напрямую из файла, а не из магазина, поэтому система просит подтверждение. Предупреждение появляется для всех APK вне Google Play.</p></details>
-      <details class="reveal"><summary>Что с чатами после смены телефона?</summary><p>Ключ шифрования хранится только на устройстве. На новом телефоне создаётся новый ключ, и старая переписка на нём не откроется.</p></details>
-      <details class="reveal"><summary>Придёт ли уведомление о звонке?</summary><p>Пока нет. Входящий звонок звонит, только когда приложение открыто.</p></details>
-      <details class="reveal">
+    <section>
+      <h2>Частые вопросы</h2>
+      <details><summary>Почему Android предупреждает об установке?</summary><p>Приложение ставится напрямую из файла, а не из магазина, поэтому система просит подтверждение. Предупреждение появляется для всех APK вне Google Play.</p></details>
+      <details><summary>Что с чатами после смены телефона?</summary><p>Ключ шифрования хранится только на устройстве. На новом телефоне создаётся новый ключ, и старая переписка на нём не откроется.</p></details>
+      <details><summary>Придёт ли уведомление о звонке?</summary><p>Пока нет. Входящий звонок звонит, только когда приложение открыто.</p></details>
+      <details>
         <summary>Как проверить, что файл не подменён?</summary>
         <p>Контрольная сумма SHA-256 файла app-debug.apk:</p>
         <div class="hash-box">
@@ -647,40 +166,13 @@
           <button class="copy-btn" id="copySha" type="button">Копировать</button>
         </div>
       </details>
-      <details class="reveal"><summary>Есть ли версия для iPhone?</summary><p>Нет, blisschat работает только на Android.</p></details>
+      <details><summary>Есть ли версия для iPhone?</summary><p>Нет, blisschat работает только на Android.</p></details>
     </section>
 
-    <footer class="reveal">blisschat · BlissAi</footer>
+    <footer>blisschat · Material You · Nunito</footer>
   </main>
 
-  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Просмотр скриншота">
-    <div class="lightbox-box">
-      <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Закрыть">✕</button>
-      <div class="lightbox-screen">
-        <img id="lightboxImg" src="" alt="" draggable="false">
-      </div>
-      <p class="lightbox-caption" id="lightboxCaption"></p>
-    </div>
-  </div>
-
   <script>
-    function buildSmoothWave(cx, cy, baseR, amp, waves, samples = 240) {
-      let d = "";
-      for (let i = 0; i <= samples; i++) {
-        const t = (i / samples) * Math.PI * 2;
-        const r = baseR + amp * Math.cos(t * waves);
-        const x = cx + Math.cos(t) * r;
-        const y = cy + Math.sin(t) * r;
-        d += (i === 0 ? "M " : "L ") + `${x.toFixed(2)} ${y.toFixed(2)} `;
-      }
-      return d + "Z";
-    }
-
-    document.getElementById("blissFlowerPath").setAttribute(
-      "d",
-      buildSmoothWave(60, 65, 42.5, 3.2, 16, 280) + " " + buildSmoothWave(60, 65, 23.5, 2.1, 16, 240)
-    );
-
     const GH_OWNER = "tamirlanmarkaba1-beep";
     const GH_REPO = "BlissAi";
     const FALLBACK_APK_URL = "https://github.com/tamirlanmarkaba1-beep/BlissAi/releases/download/Messenger/app-debug.apk";
@@ -698,8 +190,11 @@
     async function syncReleaseFromGithub() {
       const apiUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/releases/latest`;
       try {
-        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github+json" } });
+        const res = await fetch(apiUrl, {
+          headers: { "Accept": "application/vnd.github+json" }
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
         const release = await res.json();
         const assets = Array.isArray(release.assets) ? release.assets : [];
         const apkAsset = assets.find(a => a.name && a.name.toLowerCase().endsWith(".apk")) || assets[0];
@@ -709,10 +204,12 @@
           const sizeStr = formatMb(apkAsset.size);
           if (sizeStr) sizeMeta.textContent = `APK, ${sizeStr}`;
         }
+
         if (release.tag_name) {
-          verMeta.textContent = `Версия ${String(release.tag_name).replace(/^v/i, "")}`;
+          const cleanTag = String(release.tag_name).replace(/^v/i, "");
+          verMeta.textContent = `Версия ${cleanTag}`;
         }
-      } catch {
+      } catch (err) {
         dl.href = FALLBACK_APK_URL;
         warn.hidden = false;
         warn.textContent = "GitHub API временно недоступен — используется прямая ссылка на сборку.";
@@ -721,131 +218,35 @@
 
     syncReleaseFromGithub();
 
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const revealEls = document.querySelectorAll(".reveal");
-
-    if (prefersReduced || !("IntersectionObserver" in window)) {
-      revealEls.forEach(el => el.classList.add("is-visible"));
-    } else {
-      const obs = new IntersectionObserver((entries, observer) => {
-        entries.forEach((entry, i) => {
-          if (entry.isIntersecting) {
-            setTimeout(() => entry.target.classList.add("is-visible"), i * 45);
-            observer.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.08, rootMargin: "0px 0px -20px 0px" });
-      revealEls.forEach(el => obs.observe(el));
-    }
-
-    const phones = Array.from(document.querySelectorAll(".phone-3d"));
-    const phoneStates = phones.map(el => ({
-      el,
-      phase: parseFloat(el.getAttribute("data-phase") || "0"),
-      targetRx: 0, targetRy: 0, targetPx: 0, targetPy: 0,
-      curRx: 0, curRy: 0, curPx: 0, curPy: 0,
-      pointerActive: false,
-      pointerUntil: 0
-    }));
-
-    phones.forEach((phone, idx) => {
-      if (prefersReduced) return;
-      const st = phoneStates[idx];
-      function onMove(x, y) {
-        const rect = phone.getBoundingClientRect();
-        const nx = Math.max(0, Math.min(1, (x - rect.left) / rect.width));
-        const ny = Math.max(0, Math.min(1, (y - rect.top) / rect.height));
-        st.targetRy = (nx - 0.5) * 28;
-        st.targetRx = (0.5 - ny) * 28;
-        st.targetPx = (nx - 0.5) * 10;
-        st.targetPy = (ny - 0.5) * 10;
-        st.pointerActive = true;
-        st.pointerUntil = performance.now() + 1400;
-      }
-      phone.addEventListener("pointermove", e => onMove(e.clientX, e.clientY));
-      phone.addEventListener("pointerdown", e => onMove(e.clientX, e.clientY));
-      phone.addEventListener("pointerup", () => { st.pointerActive = false; });
-      phone.addEventListener("pointerleave", () => { st.pointerActive = false; });
-      phone.addEventListener("pointercancel", () => { st.pointerActive = false; });
-    });
-
-    if (!prefersReduced && phoneStates.length) {
-      let startTs = null;
-      function tick(ts) {
-        if (startTs === null) startTs = ts;
-        const t = (ts - startTs) / 1000;
-        for (const st of phoneStates) {
-          const active = st.pointerActive || ts < st.pointerUntil;
-          const gRx = active ? st.targetRx : Math.cos(t * 0.9 + st.phase * 0.8) * 10;
-          const gRy = active ? st.targetRy : Math.sin(t * 1.15 + st.phase) * 13;
-          const gPx = active ? st.targetPx : Math.sin(t * 1.15 + st.phase) * 5.5;
-          const gPy = active ? st.targetPy : Math.cos(t * 0.9 + st.phase * 0.8) * 4.5;
-
-          st.curRx += (gRx - st.curRx) * 0.08;
-          st.curRy += (gRy - st.curRy) * 0.08;
-          st.curPx += (gPx - st.curPx) * 0.08;
-          st.curPy += (gPy - st.curPy) * 0.08;
-
-          st.el.style.setProperty("--rx", `${st.curRx.toFixed(2)}deg`);
-          st.el.style.setProperty("--ry", `${st.curRy.toFixed(2)}deg`);
-          st.el.style.setProperty("--px", `${st.curPx.toFixed(2)}px`);
-          st.el.style.setProperty("--py", `${st.curPy.toFixed(2)}px`);
-        }
-        requestAnimationFrame(tick);
-      }
-      requestAnimationFrame(tick);
-    }
-
+    // Переключатель темы с сохранением в localStorage
+    const root = document.documentElement;
     const themeToggle = document.getElementById("themeToggle");
     const themeIcon = document.getElementById("themeIcon");
     const themeLabel = document.getElementById("themeLabel");
 
     function applyTheme(mode) {
-      const isLight = mode === "light";
-      document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
-      localStorage.setItem("blisschat_theme", isLight ? "light" : "dark");
-      themeIcon.textContent = isLight ? "🌙" : "☀️";
-      themeLabel.textContent = isLight ? "Тёмная" : "Светлая";
+      if (mode === "dark" || mode === "light") {
+        root.setAttribute("data-theme", mode);
+        localStorage.setItem("blisschat_theme", mode);
+      } else {
+        root.removeAttribute("data-theme");
+        localStorage.removeItem("blisschat_theme");
+      }
+      const isDark = root.getAttribute("data-theme") === "dark" ||
+        (!root.hasAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      themeIcon.textContent = isDark ? "☀️" : "🌙";
+      themeLabel.textContent = isDark ? "Светлая" : "Тёмная";
     }
 
     applyTheme(localStorage.getItem("blisschat_theme"));
+
     themeToggle.addEventListener("click", () => {
-      const isLight = document.documentElement.getAttribute("data-theme") === "light";
-      applyTheme(isLight ? "dark" : "light");
+      const isDark = root.getAttribute("data-theme") === "dark" ||
+        (!root.hasAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      applyTheme(isDark ? "light" : "dark");
     });
 
-    const lightbox = document.getElementById("lightbox");
-    const lightboxImg = document.getElementById("lightboxImg");
-    const lightboxCaption = document.getElementById("lightboxCaption");
-    const lightboxClose = document.getElementById("lightboxClose");
-
-    function openShot(phone) {
-      const src = phone.getAttribute("data-shot");
-      if (!src) return;
-      lightboxImg.src = src;
-      lightboxCaption.textContent = phone.getAttribute("data-caption") || "";
-      lightbox.hidden = false;
-    }
-
-    function closeShot() {
-      lightbox.hidden = true;
-      lightboxImg.src = "";
-    }
-
-    phones.forEach(phone => {
-      phone.addEventListener("click", () => openShot(phone));
-      phone.addEventListener("keydown", e => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openShot(phone);
-        }
-      });
-    });
-
-    lightboxClose.addEventListener("click", closeShot);
-    lightbox.addEventListener("click", e => { if (e.target === lightbox) closeShot(); });
-    document.addEventListener("keydown", e => { if (e.key === "Escape" && !lightbox.hidden) closeShot(); });
-
+    // Копирование SHA-256
     const copySha = document.getElementById("copySha");
     const shaText = document.getElementById("shaText").textContent.trim();
     copySha.addEventListener("click", async () => {

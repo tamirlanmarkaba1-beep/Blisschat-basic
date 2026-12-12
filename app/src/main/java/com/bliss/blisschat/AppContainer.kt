@@ -74,6 +74,9 @@ class AppContainer(context: Context) {
     val groupCalls = com.bliss.blisschat.data.call.GroupCallManager(context.applicationContext, calls)
     val updates = UpdateManager(context.applicationContext)
     val bots = BotRepository(context.applicationContext)
+    val ai = com.bliss.blisschat.data.ai.AiEngine(context.applicationContext)
+    val economy = com.bliss.blisschat.data.economy.EconomyRepository()
+    val shorts = com.bliss.blisschat.data.video.ShortsRepository(context.applicationContext, economy)
     val systemBot = SystemBot(context.applicationContext)
     val stickers = StickerStore(context.applicationContext)
     private val appContext = context.applicationContext
@@ -165,6 +168,7 @@ class AppContainer(context: Context) {
             val google = fb?.providerData?.any { it.providerId == "google.com" } == true
             accounts.remember(uid, fb?.email.orEmpty(), user.title, user.avatarUrl, if (secret != null) "password" else if (google) "google" else null, secret)
         }
+        appScope.launch { runCatching { repo.ensureOfficialChannel(user) } }
         val local = e2ee.localKey(uid)
         val info = runCatching { keyBackup.info(uid) }.getOrNull()
         if (local == null && info?.exists == true) {
@@ -207,16 +211,17 @@ class AppContainer(context: Context) {
      * Switches to another saved account. Password accounts are signed in again with the stored password;
      * a Google account needs the Google button on the login screen (we only sign out for it).
      */
-    suspend fun switchAccount(acc: com.bliss.blisschat.data.SavedAccount): Result<Unit> {
+    class NeedPassword(msg: String) : Exception(msg)
+
+    /** Switches to a saved account. Never signs the CURRENT account out when it cannot switch (no password saved, wrong password). */
+    suspend fun switchAccount(acc: com.bliss.blisschat.data.SavedAccount, typed: String? = null): Result<Unit> {
         if (acc.uid == currentUid) return Result.success(Unit)
+        val pw = typed ?: if (acc.viaPassword) accounts.password(acc.uid) else null
+        if (acc.email.isBlank()) return Result.failure(IllegalStateException("Для «${acc.title}» не сохранена почта. Нажмите «добавить» и войдите заново"))
+        if (pw == null) return Result.failure(NeedPassword("Введите пароль от «${acc.title}»"))
         detachPush()
-        val pw = if (acc.viaPassword) accounts.password(acc.uid) else null
-        if (pw == null || acc.email.isBlank()) {
-            auth.signOut()
-            return Result.failure(IllegalStateException("Войдите в «${acc.title}» ещё раз"))
-        }
         val r = auth.login(acc.email, pw)
-        if (r.isFailure) { auth.signOut(); return Result.failure(IllegalStateException("Не удалось войти в «${acc.title}»: ${r.exceptionOrNull()?.message}")) }
+        if (r.isFailure) return Result.failure(IllegalStateException("Не удалось войти в «${acc.title}»: ${r.exceptionOrNull()?.message}"))
         return Result.success(Unit)
     }
 

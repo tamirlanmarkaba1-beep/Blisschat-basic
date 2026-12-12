@@ -21,6 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import com.bliss.blisschat.ui.glass.glassActive
+import com.bliss.blisschat.ui.glass.glassBar
 
 /*
  * "Split pill" design language from the mockups: a bar is cut into segments (back button | title, search icon | field,
@@ -39,10 +42,12 @@ fun SplitHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier
         modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(onClick = onBack, shape = SegStart, color = seg, modifier = Modifier.size(width = 64.dp, height = 56.dp)) {
+        val g = glassActive()
+        val sc = if (g) Color.Transparent else seg
+        Surface(onClick = onBack, shape = SegStart, color = sc, modifier = Modifier.size(width = 64.dp, height = 56.dp).glassBar(SegStart, seg, 6.dp)) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Назад", Modifier.size(32.dp)) }
         }
-        Surface(shape = SegEnd, color = seg, modifier = Modifier.widthIn(min = 220.dp).height(56.dp)) {
+        Surface(shape = SegEnd, color = sc, modifier = Modifier.widthIn(min = 220.dp).height(56.dp).glassBar(SegEnd, seg, 6.dp)) {
             Box(Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.CenterStart) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
@@ -58,12 +63,13 @@ fun SplitSearchBar(
 ) {
     val seg = MaterialTheme.colorScheme.surfaceContainerHighest
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = SegStart, color = seg, modifier = Modifier.size(width = 64.dp, height = 56.dp)) {
+        val g = glassActive()
+        Surface(shape = SegStart, color = if (g) Color.Transparent else seg, modifier = Modifier.size(width = 64.dp, height = 56.dp).glassBar(SegStart, seg, 6.dp)) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Search, "Поиск", Modifier.size(28.dp)) }
         }
         PillTextField(
             value = value, onValueChange = onValueChange, placeholder = placeholder,
-            modifier = Modifier.weight(1f).then(fieldModifier), shape = SegEnd, containerColor = seg, trailing = trailing
+            modifier = Modifier.weight(1f).then(fieldModifier), shape = SegEnd, containerColor = seg, trailing = trailing, glass = true
         )
     }
 }

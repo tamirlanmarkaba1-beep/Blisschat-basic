@@ -277,6 +277,88 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
         return chats.document(id).get().await().toChat()
     }
 
+    /** Public channels (and groups) found through the @name directory, newest activity first. */
+    suspend fun listPublicChats(limit: Long = 60, channelsOnly: Boolean = false): List<Chat> {
+        val ids = chatNames.limit(limit).get().await().documents.mapNotNull { it.getString("chatId") }.distinct()
+        val found = kotlinx.coroutines.coroutineScope {
+            ids.map { id -> async { runCatching { chats.document(id).get().await().toChat() }.getOrNull() } }.map { it.await() }
+        }.filterNotNull().filter { it.username.isNotEmpty() && !it.secret }
+        return found.filter { !channelsOnly || it.type == ChatType.CHANNEL }.sortedByDescending { it.lastAt }
+    }
+
+    /** Global search over public groups/channels and people by name / @username. */
+    suspend fun searchGlobal(query: String): Pair<List<UserProfile>, List<Chat>> {
+        val q = query.trim().removePrefix("@").lowercase()
+        if (q.length < 2) return emptyList<UserProfile>() to emptyList()
+        val people = kotlinx.coroutines.coroutineScope {
+            val byName = async {
+                runCatching {
+                    usernames.document(q).get().await().getString("uid")?.let { uid -> listOfNotNull(users.document(uid).get().await().toUserProfile()) }.orEmpty()
+                }.getOrDefault(emptyList())
+            }
+            val byPrefix = async {
+                runCatching {
+                    users.orderBy("username").startAt(q).endAt(q + "\uf8ff").limit(15).get().await().documents.mapNotNull { it.toUserProfile() }
+                }.getOrDefault(emptyList())
+            }
+            (byName.await() + byPrefix.await()).distinctBy { it.uid }
+        }
+        val groups = runCatching {
+            val all = listPublicChats(200)
+            all.filter { it.username.contains(q) || it.name.lowercase().contains(q) }
+        }.getOrDefault(emptyList())
+        return people to groups
+    }
+
+    /** Last posts of a public channel (plain text, readable by everybody). */
+    suspend fun recentPosts(chat: Chat, me: String, limit: Long = 4): List<Pair<Message, Content>> {
+        val docs = chats.document(chat.id).collection("messages").orderBy("ts", Query.Direction.DESCENDING).limit(limit).get().await().documents
+        return docs.mapNotNull { d ->
+            val m = d.toMessage(chat.id) ?: return@mapNotNull null
+            if (m.deleted) return@mapNotNull null
+            val c = e2ee.decryptOrNull(chat, me, m.senderId, m.env) ?: return@mapNotNull null
+            if (c.kind == Content.KIND_CALL) null else m to c
+        }
+    }
+
+    /**
+     * The official @blisschat channel and the official @blisschat_chat group (with the AI "Gemini"): created by the super
+     * admin on his first start; every registered account is subscribed to both once (afterwards the user may leave).
+     */
+    suspend fun ensureOfficialChannel(user: UserProfile) {
+        ensureOfficial(user, OFFICIAL_CHANNEL, ChatType.CHANNEL, "blisschat", "Официальный канал blisschat: новости и обновления")
+        ensureOfficial(user, OFFICIAL_GROUP, ChatType.GROUP, "blisschat чат", "Общий чат всех пользователей. Напишите «гемини, ...» — ответит ИИ")
+    }
+
+    private suspend fun ensureOfficial(user: UserProfile, id: String, type: ChatType, title: String, about: String) {
+        val prefs = context.getSharedPreferences("official", Context.MODE_PRIVATE)
+        val flag = "joined.$id.${user.uid}"
+        // (the channel keeps the flag name used by the previous version)
+        val oldFlag = "joined.${user.uid}"
+        if (prefs.getBoolean(flag, false) || (id == OFFICIAL_CHANNEL && prefs.getBoolean(oldFlag, false))) return
+        val ref = chats.document(id)
+        val snap = runCatching { ref.get().await() }.getOrNull()
+        if (snap == null || !snap.exists()) {
+            if (!user.isAdmin) return
+            val now = System.currentTimeMillis()
+            val batch = db.batch()
+            batch.set(chatNames.document(id), mapOf("chatId" to id, "ownerId" to user.uid))
+            batch.set(ref, mapOf(
+                "type" to type.name, "name" to title, "avatarUrl" to "", "ownerId" to user.uid,
+                "username" to id, "description" to about,
+                "creatorTags" to false, "selfTags" to false, "ladder" to emptyList<Any>(),
+                "members" to listOf(user.uid), "verified" to false,
+                "lastMsgId" to "", "lastSenderId" to "", "lastAt" to now, "readers" to emptyList<String>(),
+                "createdAt" to now, "secret" to false
+            ))
+            runCatching { batch.commit().await() }.onSuccess { prefs.edit().putBoolean(flag, true).apply() }
+            return
+        }
+        val members = (snap.get("members") as? List<*>).orEmpty()
+        if (user.uid in members) { prefs.edit().putBoolean(flag, true).apply(); return }
+        joinPublic(id, user.uid).onSuccess { prefs.edit().putBoolean(flag, true).apply() }
+    }
+
     suspend fun joinPublic(chatId: String, me: String): Result<Unit> = runCatching {
         chats.document(chatId).update("members", FieldValue.arrayUnion(me)).await()
         Unit
@@ -381,19 +463,66 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
                 "lastMsgId" to msgRef.id, "lastSenderId" to me, "lastAt" to now, "readers" to listOf(me)
             )
         )
-        batch.commit().await()
+        try {
+            batch.commit().await()
+        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+            if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            // the batch was refused as a whole: write the two parts one by one to see which one the rules reject
+            val msgData = mapOf("senderId" to me, "ct" to env.ct, "a" to env.a, "b" to env.b, "ts" to now, "readBy" to listOf(me), "deleted" to false)
+            try {
+                msgRef.set(msgData).await()
+            } catch (e2: com.google.firebase.firestore.FirebaseFirestoreException) {
+                val d = runCatching { chats.document(chat.id).get(com.google.firebase.firestore.Source.SERVER).await() }
+                val why = d.fold({ snap ->
+                    if (!snap.exists()) "чата нет в базе"
+                    else {
+                        val members = (snap.get("members") as? List<*>).orEmpty()
+                        "тип ${snap.getString("type")}, вы ${if (me in members) "участник" else "НЕ участник"}, владелец ${if (snap.getString("ownerId") == me) "вы" else "не вы"}"
+                    }
+                }, { "чат не читается: ${it.message?.take(60)}" })
+                throw RuntimeException("Правила отклонили само сообщение (${e2.code.name}; $why)")
+            }
+            // the message is stored; only the chat-list preview could not be refreshed
+            runCatching {
+                chats.document(chat.id).update(
+                    mapOf("lastEnv" to mapOf("ct" to env.ct, "a" to env.a, "b" to env.b), "lastMsgId" to msgRef.id, "lastSenderId" to me, "lastAt" to now, "readers" to listOf(me))
+                ).await()
+            }
+        }
         if (notify) PushRelay.notifyMessage(chat.id, msgRef.id)
         Unit
     }.mapFailure()
 
+    private val videos by lazy { com.bliss.blisschat.data.video.VideoStore(context) }
+
+    /** Video message: compressed on the phone, stored in Supabase, the message carries only the links (not for secret chats). */
+    suspend fun sendVideo(
+        chat: Chat, me: String, uri: Uri, caption: String = "", replyToId: String = "", onStage: (String) -> Unit = {}
+    ): Result<Unit> = runCatching {
+        require(!chat.secret) { "В секретных чатах видео пока нельзя" }
+        val info = videos.probe(uri)
+        val channel = chat.type == ChatType.CHANNEL
+        val limit = if (channel) 60 else 300
+        require(info.durationSec in 1..(limit + 1)) { if (channel) "В канале видео не длиннее 1 минуты" else "Видео не длиннее 5 минут" }
+        onStage("Сжимаю видео…")
+        val p = videos.prepare(uri, info)
+        try {
+            onStage("Загружаю видео…")
+            val thumbUrl = videos.upload(p.thumb, "thumbs/$me", "jpg", "image/jpeg")
+            val videoUrl = videos.upload(p.file, "v/$me", "mp4", "video/mp4")
+            send(chat, me, Content(Content.KIND_VIDEO, text = thumbUrl, path = videoUrl, w = info.width, h = info.height,
+                dur = info.durationSec, caption = caption, replyToId = replyToId)).getOrThrow()
+        } finally { p.file.delete(); p.thumb.delete() }
+    }.mapFailure()
+
     /** Encrypts the picture with a fresh key, uploads only the ciphertext, then sends the key inside the message. */
-    suspend fun sendImage(chat: Chat, me: String, uri: Uri): Result<Unit> = runCatching {
+    suspend fun sendImage(chat: Chat, me: String, uri: Uri, caption: String = "", replyToId: String = ""): Result<Unit> = runCatching {
         var (jpeg, w, h) = compressImage(uri, 1280, 80)
         var side = 1280
         while (jpeg.size > 600_000 && side > 480) { side = (side * 0.75).toInt(); val r = compressImage(uri, side, 70); jpeg = r.first; w = r.second; h = r.third }
         val (cipher, key) = e2ee.encryptMedia(jpeg)
         val path = storeMedia(chat.id, me, cipher)
-        send(chat, me, Content(Content.KIND_IMAGE, path = path, key = key, w = w, h = h)).getOrThrow()
+        send(chat, me, Content(Content.KIND_IMAGE, path = path, key = key, w = w, h = h, replyToId = replyToId, caption = caption)).getOrThrow()
     }.mapFailure()
 
     /** A sticker is an encrypted PNG/WebP sent like a photo, but drawn without a bubble. */
@@ -456,10 +585,10 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
     }
 
     /** Voice / file / music: encrypted blob in media/{id}; metadata goes in Content. */
-    suspend fun sendBlob(chat: Chat, me: String, kind: String, bytes: ByteArray, text: String = "", w: Int = 0, h: Int = 0): Result<Unit> = runCatching {
+    suspend fun sendBlob(chat: Chat, me: String, kind: String, bytes: ByteArray, text: String = "", w: Int = 0, h: Int = 0, caption: String = "", replyToId: String = ""): Result<Unit> = runCatching {
         val (cipher, key) = e2ee.encryptMedia(bytes)
         val path = storeMedia(chat.id, me, cipher)
-        send(chat, me, Content(kind, text = text, path = path, key = key, w = w, h = h)).getOrThrow()
+        send(chat, me, Content(kind, text = text, path = path, key = key, w = w, h = h, replyToId = replyToId, caption = caption)).getOrThrow()
     }.mapFailure()
 
     /**
@@ -626,6 +755,8 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 }
 
 /** Turns raw exceptions into readable messages for the UI. */
+const val OFFICIAL_CHANNEL = "blisschat"
+const val OFFICIAL_GROUP = "blisschat_chat"
 private val CHAT_NAME = Regex("^[a-z][a-z0-9_]{4,31}$")
 
 internal fun <T> Result<T>.mapFailure(): Result<T> = fold(
@@ -634,7 +765,7 @@ internal fun <T> Result<T>.mapFailure(): Result<T> = fold(
         val msg = when {
             e is com.google.firebase.firestore.FirebaseFirestoreException &&
                 e.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "Нет доступа (проверьте правила Firestore)"
+                "Нет доступа к данным. Обновите приложение; если не помогает, админу нужно опубликовать правила Firestore"
             e is com.google.firebase.FirebaseNetworkException -> "Нет подключения к интернету"
             e.message.isNullOrBlank() -> "Что-то пошло не так"
             else -> e.message!!

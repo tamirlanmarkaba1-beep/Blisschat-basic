@@ -1,4 +1,5 @@
 import java.net.URI
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -9,18 +10,18 @@ plugins {
 
 // ./gradlew assembleRelease            -> regular "blisschat"
 // ./gradlew assembleRelease -Pglass=true -> "blisschat glass" (own package, liquid-glass engine from src/glass)
-val glass = providers.gradleProperty("glass").orNull == "true"
+val glass = providers.gradleProperty("glass").orNull == "true" || System.getenv("BLISS_GLASS") == "true"
 
 android {
     namespace = "com.bliss.blisschat"
-    compileSdk = 35
+    compileSdk = if (glass) 36 else 35
 
     defaultConfig {
         applicationId = "com.bliss.blisschat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 5
+        versionName = "2.1.5"
         if (glass) applicationId = "com.bliss.blisschat.glass"
         buildConfigField("boolean", "GLASS", glass.toString())
         manifestPlaceholders["appLabel"] = if (glass) "blisschat glass" else "blisschat"
@@ -55,7 +56,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 
     buildFeatures {
         compose = true
@@ -76,6 +76,10 @@ android {
             java.srcDir(if (glass) "src/glass/java" else "src/standard/java")
         }
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
 /**
@@ -114,7 +118,7 @@ tasks.configureEach {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform(if (glass) "androidx.compose:compose-bom:2025.12.00" else "androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -134,9 +138,17 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-gif:2.7.0")
+    // video: playback and on-device compression
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
+    implementation("androidx.media3:media3-common:1.5.1")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
+    implementation("com.google.firebase:firebase-ai")
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
@@ -146,4 +158,7 @@ dependencies {
 
     // WebRTC (prebuilt libwebrtc) for audio / video calls
     implementation("io.getstream:stream-webrtc-android:1.1.1")
+
+    // liquid glass (glass app only): https://github.com/Kyant0/AndroidLiquidGlass
+    if (glass) implementation("io.github.kyant0:backdrop:1.0.6")
 }

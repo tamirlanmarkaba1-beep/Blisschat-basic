@@ -97,11 +97,14 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
     val user = s.user
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // Banner with wavy blobs
             val scheme = MaterialTheme.colorScheme
             Box(Modifier.fillMaxWidth().height(250.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
+                if (user?.bannerUrl.orEmpty().isNotEmpty()) {
+                    com.bliss.blisschat.ui.components.BannerView(user!!.bannerUrl, user.bannerType, user.bannerThumb, Modifier.fillMaxSize())
+                } else Canvas(Modifier.fillMaxSize()) {
                     drawRect(scheme.surfaceContainerHigh)
                     drawPath(scallopPath(0f, size.height * 0.1f, size.width * 0.32f, size.width * 0.32f, 9, 0.05f), scheme.primaryContainer)
                     drawPath(scallopPath(size.width, size.height * 0.05f, size.width * 0.36f, size.width * 0.36f, 8, 0.05f), scheme.primary)
@@ -122,7 +125,7 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
                     container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    NameWithBadges(user?.title ?: "…", user?.verified == true, user?.support == true, style = MaterialTheme.typography.headlineSmall, badgeSize = 24.dp)
+                    NameWithBadges(user?.title ?: "…", user?.verified == true, user?.support == true, style = MaterialTheme.typography.headlineSmall, badgeSize = 24.dp, nick = user?.nickColor.orEmpty(), maker = user?.videoMaker == true)
                     Text("@${user?.username.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 LabeledBlob(

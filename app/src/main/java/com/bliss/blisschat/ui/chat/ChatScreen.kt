@@ -74,6 +74,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -183,6 +184,9 @@ import com.bliss.blisschat.data.UserProfile
 import com.bliss.blisschat.ui.components.Avatar
 import com.bliss.blisschat.ui.components.BlissBackdrop
 import com.bliss.blisschat.ui.components.BlissHeader
+import com.bliss.blisschat.ui.glass.glassActive
+import com.bliss.blisschat.ui.glass.glassBar
+import com.bliss.blisschat.ui.glass.glassWallpaper
 import com.bliss.blisschat.ui.components.BlobButton
 import com.bliss.blisschat.ui.components.NameWithBadges
 import com.bliss.blisschat.ui.components.PillTextField
@@ -241,6 +245,7 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(it) } }
     val keyLost by vm.keyLost.collectAsStateWithLifecycle()
+    val aiTyping by vm.aiTyping.collectAsStateWithLifecycle()
     var scrollToId by remember { mutableStateOf<String?>(null) }
 
     var draft by rememberSaveable { mutableStateOf("") }
@@ -263,8 +268,10 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
     val toast: (String) -> Unit = { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show() }
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
     val startRec = rememberStartRecording(recorder, { recording = true }, toast)
-    val openCamera = rememberCameraLauncher({ vm.sendImage(it) }, toast)
-    val (pickFile, pickMusic) = rememberFilePickers({ b, n, m -> vm.sendFile(b, n, m) }, toast)
+    // whatever is typed in the input field when a photo / file is picked becomes its caption
+    val takeCaption: () -> String = { val t = draft.trim(); draft = ""; t }
+    val openCamera = rememberCameraLauncher({ vm.sendImage(it, takeCaption()) }, toast)
+    val (pickFile, pickMusic) = rememberFilePickers({ b, n, m -> vm.sendFile(b, n, m, takeCaption()) }, toast)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     BackHandler(enabled = showStickers) { showStickers = false }
@@ -295,7 +302,8 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
     var viewer by remember { mutableStateOf<Bitmap?>(null) }
     var pendingVideo by remember { mutableStateOf(false) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.sendImage(uri) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.sendImage(uri, takeCaption()) }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.sendVideo(uri, takeCaption()) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         val ok = res[Manifest.permission.RECORD_AUDIO] == true && (!pendingVideo || res[Manifest.permission.CAMERA] == true)
         if (ok) vm.call(pendingVideo)
@@ -352,24 +360,36 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
     val blurRadius by animateDpAsState(if (actionFor != null) 18.dp else 0.dp, tween(220), label = "menu-blur")
     val pstyle by container.plugins.runtime.style.collectAsStateWithLifecycle()
     val pluginItems by container.plugins.runtime.actions.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalChatActions provides actions, LocalPluginStyle provides pstyle) {
+    var miniApp by remember { mutableStateOf<Pair<String, String>?>(null) }
+    CompositionLocalProvider(LocalChatActions provides actions, LocalPluginStyle provides pstyle, LocalMiniApp provides { t, u -> miniApp = t to u }) {
+    miniApp?.let { (t, u) ->
+        MiniAppDialog(t, u, s.myId, s.users[s.myId]?.title.orEmpty(), s.users[s.myId]?.username.orEmpty()) { miniApp = null }
+    }
+    val g = glassActive()
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+    if (g) {
+        val cb = pstyle.chatBg
+        if (cb != null) Box(Modifier.fillMaxSize().glassWallpaper().background(Color(cb))) else com.bliss.blisschat.ui.components.ChatBackground()
+    }
     Column(
         Modifier.fillMaxSize().then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)
-            .background(MaterialTheme.colorScheme.background).imePadding()
+            .then(if (g) Modifier else Modifier.background(MaterialTheme.colorScheme.background)).imePadding()
     ) {
-        val seg = MaterialTheme.colorScheme.surfaceContainerHighest
-        val inner = MaterialTheme.colorScheme.surfaceContainerHigh
+        val seg0 = MaterialTheme.colorScheme.surfaceContainerHighest
+        val inner0 = MaterialTheme.colorScheme.surfaceContainerHigh
+        val seg = if (g) Color.Transparent else seg0
+        val inner = if (g) Color.Transparent else inner0
+        val sh = if (g) 0.dp else 3.dp
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(onClick = onBack, shape = SegStart, color = seg, shadowElevation = 3.dp, modifier = Modifier.size(width = 64.dp, height = 68.dp)) {
+            Surface(onClick = onBack, shape = SegStart, color = seg, shadowElevation = sh, modifier = Modifier.size(width = 64.dp, height = 68.dp).glassBar(SegStart, seg0, 6.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Назад", Modifier.size(34.dp))
                 }
             }
-            Surface(shape = SegEnd, color = seg, shadowElevation = 3.dp, modifier = Modifier.weight(1f).height(68.dp)) {
+            Surface(shape = SegEnd, color = seg, shadowElevation = sh, modifier = Modifier.weight(1f).height(68.dp).glassBar(SegEnd, seg0, 6.dp)) {
                 Row(Modifier.padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).bounceClick(enabled = chat != null, onClick = openHeader), verticalAlignment = Alignment.CenterVertically) {
                         Avatar((if (other != null) other.avatarUrl else chat?.avatarUrl).orEmpty(), title.ifBlank { "?" }, size = 52.dp)
@@ -377,7 +397,7 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
                         Column {
                             NameWithBadges(
                                 title, verified = other?.verified == true || chat?.verified == true, support = other?.support == true,
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium, nick = other?.nickColor.orEmpty(), maker = other?.videoMaker == true
                             )
                             if (subtitle.isNotEmpty() || chat?.secret == true) {
                                 Text((if (chat?.secret == true) "🔒 секретный чат" + (if (subtitle.isNotEmpty()) " · " else "") else "") + subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
@@ -386,24 +406,34 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
                     }
                     val direct = chat?.type == ChatType.DIRECT && other != null
                     if (direct) {
-                        Surface(onClick = { startCall(false) }, shape = RoundedCornerShape(24.dp, 6.dp, 6.dp, 24.dp), color = inner, modifier = Modifier.size(46.dp, 52.dp)) {
+                        Surface(onClick = { startCall(false) }, shape = RoundedCornerShape(24.dp, 6.dp, 6.dp, 24.dp), color = inner, modifier = Modifier.size(46.dp, 52.dp).glassBar(RoundedCornerShape(24.dp, 6.dp, 6.dp, 24.dp), inner0, 6.dp)) {
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Call, "Звонок", Modifier.size(24.dp)) }
                         }
                         Spacer(Modifier.width(3.dp))
-                        Surface(onClick = { startCall(true) }, shape = SegMid, color = inner, modifier = Modifier.size(52.dp, 52.dp)) {
+                        Surface(onClick = { startCall(true) }, shape = SegMid, color = inner, modifier = Modifier.size(52.dp, 52.dp).glassBar(SegMid, inner0, 6.dp)) {
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Videocam, "Видеозвонок", Modifier.size(26.dp)) }
                         }
                         Spacer(Modifier.width(3.dp))
                     }
+                    val miniUrl = if (direct) other?.miniAppUrl.orEmpty() else ""
+                    if (miniUrl.isNotEmpty()) {
+                        val openMini = LocalMiniApp.current
+                        Surface(onClick = { openMini(other?.title.orEmpty(), miniUrl) }, shape = CircleShape, color = inner, modifier = Modifier.size(48.dp, 52.dp).glassBar(CircleShape, inner0, 24.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Apps, "Приложение", Modifier.size(24.dp)) }
+                        }
+                        Spacer(Modifier.width(3.dp))
+                    }
                     if (chat != null && chat.type == ChatType.GROUP && !chat.secret) {
-                        Surface(onClick = { joinGroup() }, shape = CircleShape, color = inner, modifier = Modifier.size(48.dp, 52.dp)) {
+                        Surface(onClick = { joinGroup() }, shape = CircleShape, color = inner, modifier = Modifier.size(48.dp, 52.dp).glassBar(CircleShape, inner0, 24.dp)) {
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Call, "Групповой звонок", Modifier.size(24.dp)) }
                         }
                         Spacer(Modifier.width(3.dp))
                     }
                     if (chat != null) Box {
                         Surface(
-                            onClick = { menuOpen = true }, color = inner, modifier = Modifier.size(if (direct) 40.dp else 48.dp, 52.dp),
+                            onClick = { menuOpen = true }, color = inner,
+                            modifier = Modifier.size(if (direct) 40.dp else 48.dp, 52.dp)
+                                .glassBar(if (direct) RoundedCornerShape(6.dp, 24.dp, 24.dp, 6.dp) else CircleShape, inner0, 6.dp),
                             shape = if (direct) RoundedCornerShape(6.dp, 24.dp, 24.dp, 6.dp) else CircleShape
                         ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreVert, "Меню") } }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -455,8 +485,8 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
 
         if (groupCallers.isNotEmpty() && chat?.type == ChatType.GROUP) {
             Surface(
-                onClick = { joinGroup() }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+                onClick = { joinGroup() }, shape = RoundedCornerShape(20.dp), color = if (g) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).glassBar(RoundedCornerShape(20.dp), MaterialTheme.colorScheme.primaryContainer, 20.dp)
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Call, null, Modifier.size(20.dp))
@@ -478,12 +508,12 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
                 else -> pm.content.preview
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Surface(shape = SegStart, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(64.dp, 60.dp)) {
+                Surface(shape = SegStart, color = inner, modifier = Modifier.size(64.dp, 60.dp).glassBar(SegStart, inner0, 6.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PushPin, null, Modifier.size(28.dp)) }
                 }
                 Surface(
-                    onClick = { scrollToId = pinned }, shape = SegEnd, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.weight(1f).height(60.dp)
+                    onClick = { scrollToId = pinned }, shape = SegEnd, color = inner,
+                    modifier = Modifier.weight(1f).height(60.dp).glassBar(SegEnd, inner0, 6.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -503,7 +533,7 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val customBg = pstyle.chatBg
-            if (customBg != null) Box(Modifier.fillMaxSize().background(Color(customBg))) else com.bliss.blisschat.ui.components.ChatBackground()
+            if (!g) { if (customBg != null) Box(Modifier.fillMaxSize().background(Color(customBg))) else com.bliss.blisschat.ui.components.ChatBackground() }
             if (chat == null && s.chatLoaded) {
                 Text("Этот чат не существует или был удалён.", Modifier.align(Alignment.Center).padding(32.dp), style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -536,17 +566,24 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
 
         // Input bar
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = if (g) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(36.dp),
-            shadowElevation = 4.dp,
+            shadowElevation = if (g) 0.dp else 4.dp,
             modifier = Modifier.navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
+                .glassBar(RoundedCornerShape(36.dp), MaterialTheme.colorScheme.surfaceContainer, 36.dp)
         ) {
             Box {
                 when {
                     chat == null -> Spacer(Modifier.height(12.dp))
-                    !s.isMember -> Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                        Text(if (s.isChannel) "Вы не подписаны на этот канал" else "Вы не участник этой группы", style = MaterialTheme.typography.bodyMedium)
+                    !s.isMember -> Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        if (chat.username.isNotEmpty()) {
+                            androidx.compose.material3.Button(onClick = { vm.join() }, shape = CircleShape) {
+                                Text(if (s.isChannel) "Подписаться" else "Вступить")
+                            }
+                        } else {
+                            Icon(Icons.Filled.Lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                            Text(if (s.isChannel) "Вы не подписаны на этот канал" else "Вы не участник этой группы", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                     !s.canPost -> Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Публикует только владелец канала", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -573,6 +610,9 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
                                 }
                             }
                         }
+                    }
+                    aiTyping?.let { n ->
+                        Text("$n печатает…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
                     }
                     replyTo?.let { r ->
                         ReplyBar(s.users[r.message.senderId]?.title ?: "…", replyPreviewOf(r)) { vm.setReply(null) }
@@ -649,6 +689,7 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
     }
     if (attachOpen) AttachSheet(
         onPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onVideo = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
         onCamera = openCamera, onPoll = { pollOpen = true }, onMusic = pickMusic, onFile = pickFile,
         onDismiss = { attachOpen = false }
     )
@@ -767,13 +808,15 @@ private fun MessageList(
                 is Row2.Msg -> {
                     val u = row.m
                     val animate = remember(u.message.id) { val i = initialIds; i != null && u.message.id !in i && appeared.add(u.message.id) }
-                    val mine = u.message.senderId == s.myId
+                    // a message written by an AI (it was only forwarded by a person) is shown as the AI's own, on the left
+                    val viaC = u.content?.takeIf { it.via.isNotEmpty() }
+                    val mine = u.message.senderId == s.myId && viaC == null
                     val chatActions = LocalChatActions.current
                     val (first, last) = groups[u.message.id] ?: (true to true)
                     val bubble: @Composable () -> Unit = {
                         Box(Modifier.padding(top = if (first) 8.dp else 2.dp)) {
                             SwipeToReplyBox(enabled = !u.message.deleted && u.content != null && s.isMember, onReply = { chatActions.onReply(u) }) {
-                                MessageBubble(u, mine, s.users[u.message.senderId], chat, s.myId, repo, s.stats, settings, hiddenId == u.message.id, onLongPress, onReact, onImage, onSender, first, last, s.users)
+                                MessageBubble(u, mine, if (viaC != null) UserProfile(uid = viaC.via, displayName = viaC.viaName, username = viaC.viaName.lowercase() + "_ai", ai = true) else s.users[u.message.senderId], chat, s.myId, repo, s.stats, settings, hiddenId == u.message.id, onLongPress, onReact, onImage, if (viaC != null) ({ _: UserProfile -> }) else onSender, first, last, s.users)
                             }
                         }
                     }
@@ -933,10 +976,10 @@ private fun BubbleSurface(
     val actions = LocalChatActions.current
 
     Surface(shape = shape, color = bg, contentColor = fg, border = glassEdge, modifier = modifier) {
-        val media = !msg.deleted && !u.failed && u.content?.kind == Content.KIND_IMAGE
+        val media = !msg.deleted && !u.failed && (u.content?.kind == Content.KIND_IMAGE || u.content?.kind == Content.KIND_VIDEO)
         Column(Modifier.padding(horizontal = if (sticker) 4.dp else if (media) 6.dp else 14.dp, vertical = if (sticker) 2.dp else if (media) 6.dp else 8.dp)) {
             if (!sticker && first) {
-                val name = (sender?.title ?: "…") + if (mine) " (вы)" else ""
+                val name = (sender?.title ?: "…") + (if (sender?.isAi == true) " · ИИ" else "") + if (mine) " (вы)" else ""
                 Row(Modifier.padding(horizontal = if (media) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(name, style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.6f), modifier = Modifier.weight(1f, fill = false))
                     if (sender?.verified == true) { Spacer(Modifier.width(3.dp)); Icon(Icons.Filled.Verified, null, Modifier.size(13.dp), tint = if (mine) fg else VerifiedBlue) }
@@ -947,18 +990,51 @@ private fun BubbleSurface(
             when {
                 msg.deleted -> Text("Сообщение удалено", style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = fg.copy(alpha = 0.6f))
                 u.failed || u.content == null -> Text("🔒 Не удалось расшифровать сообщение", style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = fg.copy(alpha = 0.7f))
-                u.content.kind == Content.KIND_IMAGE -> EncryptedImage(u.content, repo, onImage, autoLoad = settings.autoLoadPhotos)
+                u.content.kind == Content.KIND_IMAGE -> Column {
+                    if (u.content.replyToId.isNotEmpty()) Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp).widthIn(max = 220.dp)) { QuoteBlock(u.content.replyToId, fg) }
+                    EncryptedImage(u.content, repo, onImage, autoLoad = settings.autoLoadPhotos)
+                    if (u.content.caption.isNotBlank()) Text(mentionText(u.content.caption, if (mine) fg else scheme.primary), style = body, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).widthIn(max = 230.dp))
+                }
+                u.content.kind == Content.KIND_VIDEO -> Column {
+                    if (u.content.replyToId.isNotEmpty()) Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp).widthIn(max = 220.dp)) { QuoteBlock(u.content.replyToId, fg) }
+                    com.bliss.blisschat.ui.media.VideoThumb(u.content, Modifier.widthIn(max = 260.dp))
+                    if (u.content.caption.isNotBlank()) Text(mentionText(u.content.caption, if (mine) fg else scheme.primary), style = body, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).widthIn(max = 230.dp))
+                }
                 u.content.kind == Content.KIND_STICKER -> Column {
                     if (u.content.replyToId.isNotEmpty()) Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp).widthIn(max = 220.dp)) { QuoteBlock(u.content.replyToId, scheme.onSurface) }
                     EncryptedImage(u.content, repo, { actions.onStickerTap(u) }, sticker = true)
                 }
                 u.content.kind == Content.KIND_CALL -> CallLogBubble(u.content, mine, fg)
-                u.content.kind == Content.KIND_VOICE -> VoiceBubble(u.content, repo, fg)
+                u.content.kind == Content.KIND_VOICE -> Column {
+                    if (u.content.replyToId.isNotEmpty()) QuoteBlock(u.content.replyToId, fg)
+                    VoiceBubble(u.content, repo, fg)
+                }
                 u.content.kind == Content.KIND_POLL -> PollBubble(u, fg)
-                u.content.kind == Content.KIND_FILE -> FileBubble(u.content, repo, fg, actions.toast)
+                u.content.kind == Content.KIND_FILE -> Column {
+                    if (u.content.replyToId.isNotEmpty()) QuoteBlock(u.content.replyToId, fg)
+                    FileBubble(u.content, repo, fg, actions.toast)
+                    if (u.content.caption.isNotBlank()) Text(mentionText(u.content.caption, if (mine) fg else scheme.primary), style = body, modifier = Modifier.padding(top = 6.dp))
+                }
                 else -> Column {
                     if (u.content.replyToId.isNotEmpty()) QuoteBlock(u.content.replyToId, fg)
                     Text(mentionText(u.content.text, if (mine) fg else scheme.primary), style = body)
+                }
+            }
+            val btnContent = u.content?.takeIf { !msg.deleted && !u.failed }
+            if (btnContent != null && (btnContent.miniAppUrl.isNotEmpty() || btnContent.inlineButtons.any { r -> r.any { it.url.isNotEmpty() } })) {
+                val openMini = LocalMiniApp.current
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (btnContent.miniAppUrl.isNotEmpty()) Surface(
+                        shape = RoundedCornerShape(14.dp), color = fg.copy(alpha = 0.16f),
+                        modifier = Modifier.fillMaxWidth().bounceClick { openMini(sender?.title.orEmpty(), btnContent.miniAppUrl) }
+                    ) { Text("Открыть приложение", Modifier.padding(10.dp), style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    btnContent.inlineButtons.flatten().filter { it.url.startsWith("https://") }.forEach { b ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp), color = fg.copy(alpha = 0.16f),
+                            modifier = Modifier.fillMaxWidth().bounceClick { runCatching { uriHandler.openUri(b.url) } }
+                        ) { Text(b.text, Modifier.padding(10.dp), style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    }
                 }
             }
             val shown = if (msg.deleted) emptyMap() else msg.reactions.filter { !it.value.startsWith("poll:") }.entries.groupBy({ it.value }, { it.key })
@@ -1246,7 +1322,7 @@ private fun GroupInfoSheet(
             Box(Modifier.then(if (s.isOwner) Modifier.clip(CircleShape).bounceClick { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } else Modifier)) {
                 Avatar(chat.avatarUrl, chat.name, size = 96.dp)
             }
-            if (s.isOwner) Text("Нажмите на аватарку, чтобы сменить", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (s.isOwner) TextButton(onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Сменить аватарку") }
             Spacer(Modifier.height(10.dp))
             NameWithBadges(chat.name, chat.verified, false, style = MaterialTheme.typography.headlineSmall, badgeSize = 24.dp)
             if (chat.username.isNotEmpty()) Text("@${chat.username}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -1268,14 +1344,14 @@ private fun GroupInfoSheet(
                     Avatar(u?.avatarUrl.orEmpty(), u?.title ?: "?", size = 44.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        NameWithBadges(u?.title ?: "…", u?.verified == true, u?.support == true)
+                        NameWithBadges(u?.title ?: "…", u?.verified == true, u?.support == true, nick = u?.nickColor.orEmpty(), maker = u?.videoMaker == true)
                         val sub = listOfNotNull("@${u?.username.orEmpty()}", rank, own).joinToString(" · ")
                         Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (uid == chat.ownerId) Text("владелец", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            if (s.isOwner) {
+            if (s.isOwner && chat.type != ChatType.CHANNEL) {
                 Spacer(Modifier.height(14.dp))
                 PillTextField(username, { username = it; error = null }, "Добавить по @username", leading = Icons.Filled.PersonAdd, isError = error != null, supporting = error,
                     trailing = {

@@ -145,7 +145,7 @@ class Context:
 
 
 class Bot:
-    def __init__(self, token: str, key_file: Optional[str] = None, poll_interval: float = 1.5):
+    def __init__(self, token: str, key_file: Optional[str] = None, poll_interval: float = 4.0):
         try:
             self.username, self._password = token.strip().split(":", 1)
         except ValueError:
@@ -338,9 +338,13 @@ class Bot:
     def run(self) -> None:
         self._login()
         print(f"Бот @{self.username} запущен (uid {self.uid}). Ctrl+C - остановить.")
+        chats_cache, chats_at = [], 0.0
         while True:
             try:
-                for chat in self.chats():
+                # the chat list changes rarely: ask for it once a minute (every read counts against the free Firestore quota)
+                if time.time() - chats_at > 60:
+                    chats_cache, chats_at = self.chats(), time.time()
+                for chat in chats_cache:
                     self._poll_chat(chat)
             except KeyboardInterrupt:
                 raise

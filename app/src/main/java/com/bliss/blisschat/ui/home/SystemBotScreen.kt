@@ -44,7 +44,9 @@ fun SystemBotScreen(container: AppContainer, onBack: () -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) state.scrollToItem(messages.lastIndex) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
+    Column(Modifier.fillMaxSize()) {
         BlissHeader {
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
@@ -77,5 +79,6 @@ fun SystemBotScreen(container: AppContainer, onBack: () -> Unit) {
                 Text("Системный бот: ответить ему нельзя", style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
     }
 }

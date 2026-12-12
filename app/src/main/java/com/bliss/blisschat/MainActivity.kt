@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -81,7 +82,29 @@ class MainActivity : ComponentActivity() {
                     cornerScale = if (plugin.cornerScale == 1f) 1.25f else plugin.cornerScale,
                     bubbleAlpha = if (plugin.bubbleAlpha == 1f) 0.8f else plugin.bubbleAlpha
                 ) else plugin
+                val crashState = androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf(
+                        runCatching { java.io.File(filesDir, "last_crash.txt").takeIf { it.exists() }?.readText() }.getOrNull()
+                    )
+                }
                 BlissTheme(darkTheme = s.dark, hue = s.hue, dynamic = s.dynamicColors, plugin = look) {
+                    crashState.value?.let { text ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = {},
+                            title = { androidx.compose.material3.Text("Приложение закрылось с ошибкой") },
+                            text = {
+                                androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                                    androidx.compose.material3.Text("Сделайте скриншот этого окна и пришлите разработчику.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                                    androidx.compose.material3.Text(text.take(1800), style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                }
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    runCatching { java.io.File(filesDir, "last_crash.txt").delete() }; crashState.value = null
+                                }) { androidx.compose.material3.Text("Закрыть") }
+                            }
+                        )
+                    }
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.bliss.blisschat.ui.glass.LocalGlassQuality provides com.bliss.blisschat.ui.glass.GlassQuality.of(s.glassQuality)
                     ) { AppRoot(container) }

@@ -32,7 +32,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     val myBots: StateFlow<List<UserProfile>> = c.session.flatMapLatest { session ->
         val uid = (session as? Session.Ready)?.user?.uid ?: return@flatMapLatest flowOf(emptyList())
-        c.bots.observeMyBots(uid)
+        c.bots.observeMyBots(uid).map { list -> list.filter { it.isAi } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun updateBotCode(botUid: String, code: String, onResult: (Boolean) -> Unit) {
@@ -43,15 +43,28 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun deleteBot(botUid: String) {
-        viewModelScope.launch { c.bots.deleteBot(botUid) }
+        viewModelScope.launch { c.bots.deleteBot(botUid); c.ai.forget(botUid) }
     }
+
+    fun updateMiniApp(botUid: String, url: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(c.bots.updateMiniApp(botUid, url)) }
+    }
+
+    fun updateAi(aiUid: String, name: String, prompt: String, key: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            if (key.isNotBlank()) c.ai.setKey(aiUid, key)
+            onResult(c.bots.updateAi(aiUid, name, prompt))
+        }
+    }
+
+    fun hasAiKey(aiUid: String): Boolean = c.ai.keyOf(aiUid).isNotBlank()
 
     /** People and chats whose notifications are switched off (with readable names). */
     val muted: StateFlow<List<MutedItem>> = c.settings.settings.map { it.muted }.distinctUntilChanged().mapLatest { keys ->
         keys.sorted().map { k ->
             val id = k.substring(2)
             val name = runCatching {
-                if (k.startsWith("u:")) c.repo.observeUser(id).first()?.title else c.repo.observeChat(id).first()?.name?.ifBlank { "Личный чат" }
+                if (k.startsWith("u:")) runCatching { c.repo.observeUser(id).first()?.title }.getOrNull() else runCatching { c.repo.observeChat(id).first()?.name?.ifBlank { "Личный чат" } }.getOrNull()
             }.getOrNull()
             MutedItem(k, name ?: id)
         }
@@ -76,8 +89,18 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     private val _switchError = MutableStateFlow<String?>(null)
     val switchError: StateFlow<String?> = _switchError
     fun clearSwitchError() { _switchError.value = null }
-    fun switchTo(acc: com.bliss.blisschat.data.SavedAccount) {
-        viewModelScope.launch { c.switchAccount(acc).onFailure { _switchError.value = it.message } }
+    private val _needPassword = MutableStateFlow<com.bliss.blisschat.data.SavedAccount?>(null)
+    val needPassword: StateFlow<com.bliss.blisschat.data.SavedAccount?> = _needPassword
+    fun cancelPassword() { _needPassword.value = null }
+    fun switchTo(acc: com.bliss.blisschat.data.SavedAccount, typed: String? = null) {
+        viewModelScope.launch {
+            _needPassword.value = null
+            c.switchAccount(acc, typed).onFailure {
+                if (it is AppContainer.NeedPassword && acc.viaPassword) _needPassword.value = acc
+                else if (it is AppContainer.NeedPassword) _switchError.value = "«${acc.title}» вошёл через Google: нажмите «добавить» и войдите через Google"
+                else _switchError.value = it.message
+            }
+        }
     }
     /** Signs out of the screen WITHOUT forgetting the account, so a second account can sign in. */
     fun addAccount() { viewModelScope.launch { c.detachPush(); c.auth.signOut() } }

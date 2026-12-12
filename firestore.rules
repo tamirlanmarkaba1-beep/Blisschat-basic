@@ -19,6 +19,15 @@ service cloud.firestore {
     function isModerator() {
       return isAdmin() || (signedIn() && doc('users/' + me()).data.get('moderator', false) == true);
     }
+    // Bliss coin shop: prices must match data/economy/Shop.kt
+    function price(item) {
+      return {
+        'nick_red': 600, 'nick_orange': 600, 'nick_green': 900, 'nick_cyan': 900, 'nick_violet': 1200, 'nick_pink': 1200,
+        'nick_gold': 2500, 'nick_rainbow': 6000,
+        'banner_photo': 3000, 'banner_video': 8000,
+        'premium': 50000
+      }.get(item, 0);
+    }
     function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     /* ------------------------------------------------------------- users */
@@ -27,21 +36,83 @@ service cloud.firestore {
       allow create: if me() == uid
         && request.resource.data.verified == false && request.resource.data.support == false
         && request.resource.data.get('moderator', false) == false
+        // nobody starts with coins or shop items
+        && request.resource.data.get('coins', 0) == 0 && request.resource.data.get('owned', []) == []
+        && request.resource.data.get('nickColor', '') == ''
         // usernames ending in _bot belong to bots (flag bot = true), and only to them
         && (request.resource.data.get('bot', false) == true) == request.resource.data.username.matches('.*_bot')
+        // usernames ending in _ai belong to AI accounts (flag ai = true), and only to them
+        && (request.resource.data.get('ai', false) == true) == request.resource.data.username.matches('.*_ai')
         && request.resource.data.username is string
         && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
       allow update: if (me() == uid && changed(['displayName', 'bio', 'avatarUrl', 'lastSeen', 'publicKey', 'kid', 'fcmTokens']))
-        || (isAdmin() && changed(['verified', 'support', 'moderator']))
+        || (isAdmin() && changed(['verified', 'support', 'moderator', 'coins', 'owned', 'nickColor', 'bannerUrl', 'bannerType', 'bannerThumb', 'lastBuy']))
+        // buying in the shop: exactly one new item, paid in full from the balance
+        || (me() == uid && changed(['coins', 'owned', 'lastBuy'])
+            && request.resource.data.lastBuy is string
+            && price(request.resource.data.lastBuy) > 0
+            && !(request.resource.data.lastBuy in resource.data.get('owned', []))
+            && request.resource.data.owned == resource.data.get('owned', []).concat([request.resource.data.lastBuy])
+            && request.resource.data.coins == resource.data.get('coins', 0) - price(request.resource.data.lastBuy)
+            && request.resource.data.coins >= 0)
+        // putting on a nickname style you own
+        || (me() == uid && changed(['nickColor'])
+            && (request.resource.data.get('nickColor', '') == '' || request.resource.data.get('nickColor', '') in resource.data.get('owned', [])))
+        // own banner (photo, or video of 10 s): only with the matching shop item
+        || (me() == uid && changed(['bannerUrl', 'bannerType', 'bannerThumb'])
+            && (request.resource.data.get('bannerUrl', '') == ''
+                || ('banner_photo' in resource.data.get('owned', []) && request.resource.data.bannerType == 'image')
+                || ('banner_video' in resource.data.get('owned', []) && request.resource.data.bannerType in ['image', 'video'])))
+        // a reward for a like / comment: the coins must match a log record created in the same batch (one per person and video)
+        || (signedIn() && changed(['coins', 'coinKey'])
+            && request.resource.data.coinKey is string
+            && existsAfter(/databases/$(database)/documents/users/$(uid)/coinLog/$(request.resource.data.coinKey))
+            && !exists(/databases/$(database)/documents/users/$(uid)/coinLog/$(request.resource.data.coinKey))
+            && getAfter(/databases/$(database)/documents/users/$(uid)/coinLog/$(request.resource.data.coinKey)).data.from == me()
+            && request.resource.data.coins - resource.data.get('coins', 0)
+               == getAfter(/databases/$(database)/documents/users/$(uid)/coinLog/$(request.resource.data.coinKey)).data.amount)
         // the owner of a bot may edit its Python code and profile
-        || (signedIn() && resource.data.get('bot', false) == true && resource.data.get('ownerId', '') == me()
-            && changed(['pythonCode', 'displayName', 'bio', 'avatarUrl']));
+        || (signedIn() && (resource.data.get('bot', false) == true || resource.data.get('ai', false) == true)
+            && resource.data.get('ownerId', '') == me()
+            && changed(['pythonCode', 'displayName', 'bio', 'avatarUrl', 'miniAppUrl', 'aiPrompt']));
       // the owner may delete his own bot
-      allow delete: if signedIn() && resource.data.get('bot', false) == true && resource.data.get('ownerId', '') == me();
+      allow delete: if signedIn() && (resource.data.get('bot', false) == true || resource.data.get('ai', false) == true)
+        && resource.data.get('ownerId', '') == me();
 
       // Encrypted key backup (ciphertext only, unlocked by the user's password / recovery code on the device).
       match /backup/{id} {
+        allow read, write: if signedIn() && me() == uid;
+      }
+
+      // Reward log (id = kind_videoId_fromUid, so the same reward can never be paid twice).
+      match /coinLog/{key} {
+        allow read: if signedIn() && me() == uid;
+        allow create: if signedIn() && request.resource.data.from == me()
+          && request.resource.data.kind in ['like', 'comment', 'mycomment']
+          && key == request.resource.data.kind + '_' + request.resource.data.ref + '_' + me()
+          && ((request.resource.data.kind == 'like' && uid != me() && request.resource.data.amount == 1
+                && exists(/databases/$(database)/documents/videos/$(request.resource.data.ref)/likes/$(me()))
+                && get(/databases/$(database)/documents/videos/$(request.resource.data.ref)).data.authorId == uid)
+            || (request.resource.data.kind == 'comment' && uid != me() && request.resource.data.amount == 2
+                && get(/databases/$(database)/documents/videos/$(request.resource.data.ref)).data.authorId == uid)
+            || (request.resource.data.kind == 'mycomment' && uid == me() && request.resource.data.amount == 1
+                && exists(/databases/$(database)/documents/videos/$(request.resource.data.ref))));
+        allow update, delete: if false;
+      }
+
+      // Banners of the user's channels (the owner pays for the item once, then may put a banner on each channel).
+      match /channelBanners/{chatId} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && me() == uid
+          && ((request.resource.data.bannerType == 'image'
+                && ('banner_photo' in doc('users/' + uid).data.get('owned', []) || 'banner_video' in doc('users/' + uid).data.get('owned', [])))
+              || (request.resource.data.bannerType == 'video' && 'banner_video' in doc('users/' + uid).data.get('owned', [])));
+        allow delete: if signedIn() && me() == uid;
+      }
+
+      // Subscriptions of the feed (key = author uid or channel id).
+      match /following/{key} {
         allow read, write: if signedIn() && me() == uid;
       }
 
@@ -63,7 +134,8 @@ service cloud.firestore {
         && request.resource.data.uid == me()
         && name == name.lower()
         && (name != 'blisschat_bot' || (request.auth.token.email == adminEmail() && request.auth.token.email_verified == true))
-        && (name != 'tomatik_dev' || (request.auth.token.email == adminEmail() && request.auth.token.email_verified == true));
+        && (name != 'tomatik_dev' || (request.auth.token.email == adminEmail() && request.auth.token.email_verified == true))
+        && name != 'gemini_ai';
       // Taking over a v1 username: only by the account whose e-mail equals the e-mail of the old,
       // key-less v1 profile that owns the name. Reserved admin name still needs the verified admin e-mail.
       allow update: if signedIn()
@@ -80,7 +152,8 @@ service cloud.firestore {
     // A name document is created in the SAME batch as the chat (or the profile edit) that claims it, so two chats can never share one.
     match /chatNames/{name} {
       allow get: if signedIn();
-      allow list: if false;
+      // the directory of public groups/channels (global search and the channel feed)
+      allow list: if signedIn();
       allow create: if signedIn()
         && name.matches('[a-z][a-z0-9_]{4,31}')
         && request.resource.data.keys().hasOnly(['chatId', 'ownerId'])
@@ -98,6 +171,7 @@ service cloud.firestore {
       function isMember() { return signedIn() && me() in resource.data.members; }
       function isMemberAfter() { return signedIn() && me() in request.resource.data.members; }
 
+      allow read: if signedIn() && resource == null;   // a missing chat reveals nothing (the app checks before creating)
       allow read: if isMember() || isAdmin() || isPublic();
       allow create: if isMemberAfter()
         && request.resource.data.ownerId == me()
@@ -150,7 +224,10 @@ service cloud.firestore {
 
       match /messages/{msgId} {
         function chat() { return doc('chats/' + chatId).data; }
+        // posts of public channels are readable by everybody (channel feed); everything else only by members
         allow read: if signedIn() && me() in chat().members;
+        // (a separate rule, so that it can never break the member rule above)
+        allow read: if signedIn() && chat().type == 'CHANNEL' && chat().get('username', '') != '';
         allow create: if signedIn() && me() in chat().members
           && request.resource.data.senderId == me() && request.resource.data.deleted == false
           // in a channel only the owner publishes
@@ -166,6 +243,8 @@ service cloud.firestore {
     // Encrypted photos / stickers (ciphertext only). Visible to the members of the chat they belong to.
     match /media/{id} {
       allow read: if signedIn() && me() in doc('chats/' + resource.data.chatId).data.members;
+      allow read: if signedIn() && doc('chats/' + resource.data.chatId).data.type == 'CHANNEL'
+        && doc('chats/' + resource.data.chatId).data.get('username', '') != '';
       allow create: if signedIn() && request.resource.data.by == me()
         && me() in doc('chats/' + request.resource.data.chatId).data.members;
       allow update: if false;
@@ -224,6 +303,46 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if signedIn() && resource.data.to == me();
       }
+    }
+
+    /* ------------------------------------------------------- diagnostics probes */
+    // Settings → Диагностика reads these three (nothing is stored). They tell apart "old rules published" / "get() broken" / "something else".
+    match /ruleprobe/{id} { allow read: if signedIn() && id == 'v6'; }
+    match /getprobe/{id} { allow read: if signedIn() && doc('users/' + me()).data.username is string; }
+    match /getprobe2/{chatId} { allow read: if signedIn() && me() in doc('chats/' + chatId).data.members; }
+
+    /* ------------------------------------------------------ short videos (feed) */
+    // videos/{id}: links to the files in Supabase + counters; likes/{uid} and comments/{id} below it. No get() calls here.
+    match /videos/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.authorId == me()
+        && request.resource.data.likeCount == 0 && request.resource.data.commentCount == 0
+        && request.resource.data.url is string && request.resource.data.dur <= 61
+        && request.resource.data.get('slides', []).size() <= 10
+        // on behalf of a channel: only its owner (the only get() of this section)
+        && (request.resource.data.get('channelId', '') == ''
+            || doc('chats/' + request.resource.data.channelId).data.ownerId == me());
+      allow update: if signedIn() && changed(['likeCount', 'commentCount'])
+        && request.resource.data.likeCount - resource.data.likeCount in [-1, 0, 1]
+        && request.resource.data.commentCount - resource.data.commentCount in [-1, 0, 1];
+      allow delete: if signedIn() && (resource.data.authorId == me() || isAdmin());
+      match /likes/{uid} {
+        allow read: if signedIn();
+        allow create, delete: if signedIn() && uid == me();
+      }
+      match /comments/{cid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.authorId == me()
+          && request.resource.data.text is string && request.resource.data.text.size() <= 500;
+        allow delete: if signedIn() && (resource.data.authorId == me() || isAdmin());
+      }
+    }
+
+    /* ------------------------------------------------- AI settings (admin) */
+    // config/ai = { key: <Gemini API key of the official AI>, model: <optional model name> }
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
     }
 
     /* ------------------------------------------------------------ reports */

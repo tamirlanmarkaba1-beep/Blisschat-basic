@@ -89,6 +89,7 @@ fun StickersScreen(container: AppContainer, onBack: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
         Column(modifier = Modifier.fillMaxSize()) {
             BlissHeader {
                 Row(

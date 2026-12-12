@@ -167,6 +167,8 @@ private fun MainNav(container: AppContainer) {
     }
 
     val glassBackdrop = com.bliss.blisschat.ui.glass.rememberGlassBackdrop()
+    val screenBackdrop = com.bliss.blisschat.ui.glass.rememberGlassBackdrop()
+    androidx.compose.runtime.CompositionLocalProvider(com.bliss.blisschat.ui.glass.LocalGlassBackdrop provides (if (com.bliss.blisschat.BuildConfig.GLASS) screenBackdrop else null)) {
     Box(Modifier.fillMaxSize()) {
         NavHost(
             navController = nav, startDestination = "chats", modifier = Modifier.fillMaxSize().glassSource(glassBackdrop),
@@ -176,7 +178,8 @@ private fun MainNav(container: AppContainer) {
             popEnterTransition = { slideInHorizontally(tween(300)) { -it / 5 } + fadeIn(tween(300)) },
             popExitTransition = { slideOutHorizontally(tween(300)) { it / 4 } + fadeOut(tween(200)) }
         ) {
-            composable("chats") { HomeScreen(container, onOpenChat = { id -> nav.navigate("chat/$id") }, onCreate = { nav.navigate("create") }, onOpenSystemBot = { nav.navigate("bot") }, onOpenCalls = { nav.navigate("calls") }) }
+            composable("chats") { HomeScreen(container, onOpenChat = { id -> nav.navigate("chat/$id") }, onCreate = { nav.navigate("create") }, onOpenSystemBot = { nav.navigate("bot") }, onOpenCalls = { nav.navigate("calls") }, onOpenFeed = { nav.navigate("feed") }) }
+            composable("feed") { com.bliss.blisschat.ui.feed.FeedScreen(container, onBack = { nav.popBackStack() }, onOpenProfile = { uid -> nav.navigate("user/$uid") }, onOpenChannel = { id -> nav.navigate("channel/$id") }, onOpenShop = { nav.navigate("shop") }, onCreateChannel = { nav.navigate("create") }) }
             composable("calls") { CallsScreen(container, onBack = { nav.popBackStack() }, onOpenChat = { id -> nav.navigate("chat/$id") }) }
             composable("create") { CreateScreen(container, onClose = { nav.popBackStack() }, onOpenChat = { id -> nav.navigate("chat/$id") { popUpTo("chats") } }) }
             composable("bot") { SystemBotScreen(container) { nav.popBackStack() } }
@@ -198,6 +201,12 @@ private fun MainNav(container: AppContainer) {
             composable("settings/security") { SecurityPage(container) { nav.popBackStack() } }
             composable("settings/plugins") { PluginSettingsPage(container, { nav.navigate("plugins") }) { nav.popBackStack() } }
             composable("settings/guide") { GuidePage { nav.popBackStack() } }
+            composable("channel/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                val id = e.arguments?.getString("id").orEmpty()
+                com.bliss.blisschat.ui.feed.ChannelProfileScreen(container, id, onBack = { nav.popBackStack() }, onOpenChat = { nav.navigate("chat/$id") }, onOpenShop = { nav.navigate("shop") })
+            }
+            composable("shop") { com.bliss.blisschat.ui.shop.ShopScreen(container) { nav.popBackStack() } }
+            composable("settings/diag") { com.bliss.blisschat.ui.settings.DiagnosticsPage(container) { nav.popBackStack() } }
             composable("settings/bots") { BotsPage(container) { nav.popBackStack() } }
             composable("settings/updates") { UpdatesPage(container) { nav.popBackStack() } }
             composable("chat/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
@@ -216,6 +225,7 @@ private fun MainNav(container: AppContainer) {
             visible = showBar, modifier = Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically(tween(260)) { it } + fadeIn(), exit = slideOutVertically(tween(200)) { it } + fadeOut()
         ) { BottomPill(nav, barRoute, glassBackdrop) }
+    }
     }
 }
 

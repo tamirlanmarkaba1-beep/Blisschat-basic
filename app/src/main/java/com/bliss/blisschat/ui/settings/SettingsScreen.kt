@@ -73,7 +73,9 @@ private fun settingsItems(user: UserProfile?): List<SettingsItem> = buildList {
     add(SettingsItem("основное", "settings/security", Icons.Filled.Shield, "Секретные чаты и ключи", "Резервная копия ключей", 1, "ключ копия восстановить пароль сообщения пропали"))
     add(SettingsItem("дополнения", "settings/plugins", Icons.Filled.Extension, "Плагины", "Настройки плагинов, каталог, свой код", 2, "тема код стиль скрипт javascript"))
     add(SettingsItem("дополнения", "stickers", Icons.Filled.SentimentSatisfied, "Стикеры", "Свои наборы стикеров", 0, "эмодзи паки"))
-    add(SettingsItem("дополнения", "settings/bots", Icons.Filled.SmartToy, "Боты (Python)", "Ваши боты и их код", 1, "бот python скрипт"))
+    add(SettingsItem("дополнения", "settings/bots", Icons.Filled.SmartToy, "Мои ИИ", "Ваши ИИ: ключ, имя, характер", 1, "ии gemini ключ нейросеть"))
+    add(SettingsItem("основное", "shop", Icons.Filled.Palette, "Блисс коины и магазин", "Цвет ника, свой баннер, премиум", 2, "коины монеты магазин ник баннер премиум видодел"))
+    add(SettingsItem("дополнения", "settings/diag", Icons.Filled.Shield, "Диагностика", "Проверка связи с сервером", 0, "ошибка нет доступа не работает проверка связь"))
     add(SettingsItem("дополнения", "settings/guide", Icons.Filled.MenuBook, "Руководство", "Как делать ботов и плагины", 0, "бот плагин botkeep инструкция помощь api"))
     if (user?.moderator == true || user?.isAdmin == true)
         add(SettingsItem("дополнения", "moderation", Icons.Filled.Verified, "Модерация плагинов", "Заявки на проверку", 2))
@@ -99,6 +101,7 @@ fun SettingsScreen(container: AppContainer, onNavigate: (String) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().background(scheme.background)) {
+        if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()) {
             Spacer(Modifier.height(12.dp))
             SplitSearchBar(query, { query = it }, "найти настройки тут…", Modifier.padding(horizontal = 16.dp))
@@ -117,6 +120,22 @@ fun SettingsScreen(container: AppContainer, onNavigate: (String) -> Unit) {
                     }
                     item(key = "add") { AccountTile("", "добавить", Icons.Filled.Add) { addOpen = true } }
                     item(key = "out") { AccountTile("", "выйти", Icons.AutoMirrored.Filled.ExitToApp) { confirmOut = true } }
+                }
+                val needPw by vm.needPassword.collectAsStateWithLifecycle()
+                needPw?.let { acc ->
+                    var pw by remember(acc.uid) { mutableStateOf("") }
+                    AlertDialog(
+                        onDismissRequest = vm::cancelPassword, shape = RoundedCornerShape(28.dp),
+                        title = { Text("Пароль для «${acc.title}»") },
+                        text = {
+                            com.bliss.blisschat.ui.components.PillTextField(
+                                pw, { pw = it }, "пароль",
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                            )
+                        },
+                        confirmButton = { TextButton(onClick = { vm.switchTo(acc, pw) }, enabled = pw.isNotEmpty()) { Text("Войти") } },
+                        dismissButton = { TextButton(onClick = vm::cancelPassword) { Text("Отмена") } }
+                    )
                 }
                 if (switchError != null) AlertDialog(
                     onDismissRequest = vm::clearSwitchError, shape = RoundedCornerShape(28.dp),

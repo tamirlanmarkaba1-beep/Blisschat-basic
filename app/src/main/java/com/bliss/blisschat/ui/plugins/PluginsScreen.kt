@@ -54,6 +54,7 @@ import com.bliss.blisschat.ui.components.PillTextField
 @Composable
 private fun Shell(title: String, onBack: () -> Unit, snackbar: SnackbarHostState, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
         Column(Modifier.fillMaxSize()) {
             BlissHeader {
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {

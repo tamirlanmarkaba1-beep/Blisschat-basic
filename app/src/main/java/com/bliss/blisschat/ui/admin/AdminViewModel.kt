@@ -42,6 +42,10 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
     fun setSupport(v: Boolean) = act { u, a -> c.repo.setSupport(a, u.uid, v) }
     fun setModerator(v: Boolean) = act { u, a -> c.repo.setModerator(a, u.uid, v) }
 
+    /** Gives (or, with a negative number, takes away) Bliss coins. */
+    fun grantCoins(amount: Long) = act { u, _ -> c.economy.adminGrantCoins(u.uid, amount) }
+    fun setPremium(v: Boolean) = act { u, _ -> c.economy.adminGrantItem(u.uid, com.bliss.blisschat.data.economy.Shop.PREMIUM, v) }
+
     private fun act(block: suspend (UserProfile, UserProfile) -> Result<Unit>) {
         val actor = me.value ?: return
         val target = _found.value ?: return

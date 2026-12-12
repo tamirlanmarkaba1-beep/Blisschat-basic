@@ -39,6 +39,7 @@ import com.bliss.blisschat.ui.theme.ButtonBlob
 @Composable
 internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SplitHeader(title, onBack)
             Column(Modifier.padding(horizontal = 16.dp)) { content() }
