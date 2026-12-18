@@ -1,5 +1,6 @@
 package com.bliss.blisschat.ui.chat
 
+import com.bliss.blisschat.ui.event.GarlandTop
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.offset
@@ -373,7 +374,7 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
         val owner = chat?.ownerId?.let { s.users[it] }
         val show = (chat?.type == ChatType.DIRECT && other?.garlandOnAccount == true) ||
             (chat?.type == ChatType.CHANNEL && owner != null && owner.garlandTarget == chat.id && owner.ev("ev_garland"))
-        com.bliss.blisschat.ui.event.GarlandTop(show)
+        GarlandTop(show)
     }
     if (g) {
         val cb = pstyle.chatBg

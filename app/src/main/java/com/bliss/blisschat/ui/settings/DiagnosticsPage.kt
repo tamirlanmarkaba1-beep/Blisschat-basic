@@ -74,6 +74,17 @@ fun DiagnosticsPage(container: AppContainer, onBack: () -> Unit) {
                         }
                         step("каталог каналов") { "${db.collection("chatNames").limit(5).get().await().size()} шт." }
                         step("официальный канал") { val d = db.collection("chats").document("blisschat").get().await(); if (d.exists()) "есть, участников ${(d.get("members") as? List<*>)?.size}" else "нет" }
+                        // Messages and call signals live in Supabase: the token comes from the Cloudflare Worker
+                        var sbOk = false
+                        step("Supabase: доступ (токен от Worker)") {
+                            com.bliss.blisschat.data.supabase.SupabaseApi.refreshSoon()
+                            com.bliss.blisschat.data.supabase.SupabaseApi.getArray("/rest/v1/group_calls?select=chat_id&limit=1")
+                            sbOk = true
+                            "токен выдан и принят"
+                        }
+                        if (sbOk) firstChat?.let { id ->
+                            step("Supabase: сообщения чата $id") { "${com.bliss.blisschat.data.supabase.SupabaseChat.latest(id, 5).size} шт. (последние)" }
+                        }
                         firstChat?.let { id ->
                             step("чат $id: документ") { if (db.collection("chats").document(id).get().await().exists()) "читается" else "нет" }
                             memberOk = step("правила: членство в чате $id через get()") { db.collection("getprobe2").document(id).get(srv).await(); "ок" }
@@ -86,6 +97,7 @@ fun DiagnosticsPage(container: AppContainer, onBack: () -> Unit) {
                     }
                     add("\nВЫВОД: " + when {
                         uid == null -> "нет входа в аккаунт."
+                        reportHasSupabaseFail(report) -> "сообщения и звонки идут через Supabase и сейчас не работают: см. строки «Supabase» выше. Частые причины: не выполнен supabase/chat.sql, в Cloudflare Worker не задан секрет SUPABASE_JWT_SECRET или Worker не обновлён."
                         !rulesNew -> "на сервере ДРУГИЕ (старые) правила. Откройте Firebase → Firestore → Rules, вставьте весь firestore.rules из проекта, нажмите «Опубликовать» и убедитесь, что нет красной ошибки."
                         !getOk && msgsOk == true -> "get() в правилах не работает (проблема проекта Firebase), но сообщения читаются в обход него — сообщения и фото должны работать. Не работает только то, что в правилах смотрит в чужие документы (статистика групп, часть остального)."
                         !getOk -> "правила новые, но get() внутри правил не работает, и сообщения без него тоже не читаются. Пришлите этот отчёт."
@@ -102,3 +114,5 @@ fun DiagnosticsPage(container: AppContainer, onBack: () -> Unit) {
         }
     }
 }
+
+private fun reportHasSupabaseFail(report: String) = report.lines().any { it.startsWith("FAIL Supabase") }

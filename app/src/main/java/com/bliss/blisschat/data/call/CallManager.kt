@@ -12,6 +12,7 @@ import com.bliss.blisschat.data.FirebaseConfig
 import com.bliss.blisschat.data.UserProfile
 import com.bliss.blisschat.data.crypto.E2EE
 import com.bliss.blisschat.data.push.PushRelay
+import com.bliss.blisschat.data.supabase.SupabaseApi
 import com.bliss.blisschat.data.toUserProfile
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -110,7 +112,7 @@ class CallManager(private val context: Context, private val e2ee: E2EE) {
     private val pending = mutableListOf<IceCandidate>()
     private var incomingReg: ListenerRegistration? = null
     private var callReg: ListenerRegistration? = null
-    private var candReg: ListenerRegistration? = null
+    private var candJob: Job? = null
     private var timeout: Job? = null
     private var savedMode = AudioManager.MODE_NORMAL
     private var offerCt = ""
@@ -337,16 +339,29 @@ class CallManager(private val context: Context, private val e2ee: E2EE) {
         }
     }
 
+    /** The other side's ICE candidates come through Supabase (table call_cands); polled every ~0.6 s while the call is being set up. */
     private fun watchCandidates() {
-        candReg?.remove()
-        candReg = db.collection("calls").document(callId).collection("cands").addSnapshotListener { snap, _ ->
-            snap?.documentChanges?.filter { it.type == DocumentChange.Type.ADDED }?.forEach { ch ->
-                if (ch.document.getString("from") == me) return@forEach
+        candJob?.cancel()
+        val id = callId
+        val mine = me
+        candJob = scope.launch {
+            var last = 0L
+            while (isActive && id == callId) {
                 runCatching {
-                    val parts = ch.document.getString("ct").orEmpty().split("|", limit = 3)
-                    val cand = IceCandidate(parts[0], parts[1].toInt(), parts[2])
-                    if (remoteSet) { pc?.addIceCandidate(cand) } else { pending.add(cand) }
+                    val arr = SupabaseApi.getArray(
+                        "/rest/v1/call_cands?call_id=eq.${SupabaseApi.enc(id)}&to_uid=eq.${SupabaseApi.enc(mine)}&id=gt.$last&order=id.asc&limit=100"
+                    )
+                    for (k in 0 until arr.length()) {
+                        val o = arr.getJSONObject(k)
+                        last = maxOf(last, o.getLong("id"))
+                        runCatching {
+                            val parts = o.optString("ct").split("|", limit = 3)
+                            val cand = IceCandidate(parts[0], parts[1].toInt(), parts[2])
+                            if (remoteSet) { pc?.addIceCandidate(cand) } else { pending.add(cand) }
+                        }
+                    }
                 }
+                delay(600)
             }
         }
     }
@@ -379,12 +394,14 @@ class CallManager(private val context: Context, private val e2ee: E2EE) {
             override fun onIceCandidate(c: IceCandidate?) {
                 c ?: return
                 val id = callId
+                val to = _ui.value.peer?.uid.orEmpty()
+                if (to.isEmpty()) return
+                val row = org.json.JSONObject().put("call_id", id).put("from_uid", me).put("to_uid", to)
+                    .put("ct", "${c.sdpMid}|${c.sdpMLineIndex}|${c.sdp}").put("ts", System.currentTimeMillis())
                 scope.launch {
-                    runCatching {
-                        db.collection("calls").document(id).collection("cands").add(
-                            mapOf("from" to me, "ct" to "${c.sdpMid}|${c.sdpMLineIndex}|${c.sdp}",
-                                "ts" to System.currentTimeMillis())
-                        ).await()
+                    // one retry: the first request of a call may have to fetch the access token
+                    if (runCatching { SupabaseApi.insert("call_cands", row) }.isFailure) {
+                        delay(700); runCatching { SupabaseApi.insert("call_cands", row) }
                     }
                 }
             }
@@ -450,10 +467,11 @@ class CallManager(private val context: Context, private val e2ee: E2EE) {
             val secs = if (since > 0) ((System.currentTimeMillis() - since) / 1000).toInt() else 0
             runCatching { onLog?.invoke(chatId, status, callVideo, secs) }
         }
+        if (callId.isNotEmpty()) { val done = callId; scope.launch { runCatching { SupabaseApi.delete("/rest/v1/call_cands?call_id=eq.${SupabaseApi.enc(done)}") } } }
         isCaller = false; endReason = ""
         timeout?.cancel()
         callReg?.remove(); callReg = null
-        candReg?.remove(); candReg = null
+        candJob?.cancel(); candJob = null
         runCatching { screenCapturer?.stopCapture() }
         screenCapturer?.dispose(); screenCapturer = null
         runCatching { (capturer)?.stopCapture() }

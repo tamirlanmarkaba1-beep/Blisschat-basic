@@ -9,11 +9,11 @@ import androidx.core.content.ContextCompat
 import com.bliss.blisschat.data.FirebaseConfig
 import com.bliss.blisschat.data.UserProfile
 import com.bliss.blisschat.data.toUserProfile
-import com.google.firebase.firestore.DocumentChange
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
+import com.bliss.blisschat.data.supabase.SupabaseApi
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
+import org.json.JSONObject
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,25 +95,34 @@ class GroupCallManager(private val context: Context, private val calls: CallMana
     private val connected = HashSet<String>()
     private val profiles = HashMap<String, UserProfile>()
     private var lastAlive: List<String> = emptyList()
-    private var docReg: ListenerRegistration? = null
-    private var sigReg: ListenerRegistration? = null
+    private var docJob: Job? = null
+    private var sigJob: Job? = null
     private var beat: Job? = null
     private var consumer: Job? = null
     private var inbox: Channel<Map<String, Any?>>? = null
     private var savedMode = AudioManager.MODE_NORMAL
 
-    /** Who is in the call right now (for the "join" bar of the chat). */
-    fun observe(chatId: String): Flow<List<String>> = callbackFlow {
-        val reg = db.collection("groupCalls").document(chatId).addSnapshotListener { snap, _ -> trySend(aliveOf(snap)) }
-        awaitClose { reg.remove() }
+    /** Who is in the call right now (for the "join" bar of the chat). Polled every few seconds while the chat is open. */
+    fun observe(chatId: String): Flow<List<String>> = flow {
+        var last: List<String>? = null
+        while (true) {
+            val now = runCatching { aliveOf(fetchRow(chatId)) }.getOrNull()
+            if (now != null && now != last) { last = now; emit(now) }
+            delay(4_000)
+        }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun aliveOf(snap: DocumentSnapshot?): List<String> {
-        if (snap == null || snap.getBoolean("active") != true) return emptyList()
-        val map = snap.get("participants") as? Map<String, Any?> ?: return emptyList()
+    private suspend fun fetchRow(chatId: String): JSONObject? {
+        SupabaseApi.ensureChat(chatId)
+        val arr = SupabaseApi.getArray("/rest/v1/group_calls?chat_id=eq.${SupabaseApi.enc(chatId)}&limit=1")
+        return if (arr.length() > 0) arr.getJSONObject(0) else null
+    }
+
+    private fun aliveOf(row: JSONObject?): List<String> {
+        if (row == null || !row.optBoolean("active", false)) return emptyList()
+        val map = row.optJSONObject("participants") ?: return emptyList()
         val now = System.currentTimeMillis()
-        return map.filter { (_, v) -> now - ((v as? Number)?.toLong() ?: 0L) < ALIVE_MS }.keys.toList()
+        return map.keys().asSequence().filter { now - map.optLong(it, 0L) < ALIVE_MS }.toList()
     }
 
     fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -129,38 +138,45 @@ class GroupCallManager(private val context: Context, private val calls: CallMana
             members = listOf(GroupMember(me, user.title, user.avatarUrl, true)))
         scope.launch {
             try {
-                val ref = db.collection("groupCalls").document(chatId)
-                val snap = ref.get().await()
-                val alive = aliveOf(snap)
+                val alive = aliveOf(fetchRow(chatId))
                 if (alive.size >= MAX_PEOPLE && me !in alive) { _events.tryEmit("В звонке уже $MAX_PEOPLE человек"); leaveLocal(); return@launch }
                 // leftovers from an earlier visit would confuse the handshake
-                db.collection("groupCalls").document(chatId).collection("signals").whereEqualTo("to", me).get().await()
-                    .documents.forEach { it.reference.delete() }
+                runCatching { SupabaseApi.delete("/rest/v1/group_signals?chat_id=eq.${SupabaseApi.enc(chatId)}&to_uid=eq.${SupabaseApi.enc(me)}") }
                 beginAudio()
                 val now = System.currentTimeMillis()
-                if (alive.isEmpty()) {
-                    ref.set(mapOf("chatId" to chatId, "startedBy" to me, "startedAt" to now, "active" to true, "participants" to mapOf(me to now))).await()
-                    runCatching { onLog?.invoke(chatId, "group", 0) }
-                } else {
-                    ref.update(mapOf("active" to true, "participants.$me" to now)).await()
-                }
+                SupabaseApi.rpc("gc_join", JSONObject().put("p_chat", chatId).put("p_now", now))
+                if (alive.isEmpty()) runCatching { onLog?.invoke(chatId, "group", 0) }
                 val ch = Channel<Map<String, Any?>>(Channel.UNLIMITED)
                 inbox = ch
                 consumer = scope.launch { for (s in ch) runCatching { handleSignal(s) } }
-                sigReg = ref.collection("signals").whereEqualTo("to", me).addSnapshotListener { s, _ ->
-                    s?.documentChanges?.filter { it.type == DocumentChange.Type.ADDED }
-                        ?.sortedBy { it.document.getLong("ts") ?: 0L }
-                        ?.forEach { c ->
-                            val d = c.document
-                            ch.trySend(mapOf("from" to d.getString("from"), "type" to d.getString("type"), "data" to d.getString("data")))
-                            d.reference.delete()
+                val mine = me
+                sigJob = scope.launch {
+                    var lastId = 0L
+                    while (isActive) {
+                        runCatching {
+                            val arr = SupabaseApi.getArray(
+                                "/rest/v1/group_signals?chat_id=eq.${SupabaseApi.enc(chatId)}&to_uid=eq.${SupabaseApi.enc(mine)}&id=gt.$lastId&order=id.asc&limit=100"
+                            )
+                            for (k in 0 until arr.length()) {
+                                val o = arr.getJSONObject(k)
+                                lastId = maxOf(lastId, o.getLong("id"))
+                                ch.trySend(mapOf("from" to o.optString("from_uid"), "type" to o.optString("type"), "data" to o.optString("data")))
+                                launch { runCatching { SupabaseApi.delete("/rest/v1/group_signals?id=eq.${o.getLong("id")}") } }
+                            }
                         }
+                        delay(500)
+                    }
                 }
-                docReg = ref.addSnapshotListener { s, _ -> onParticipants(aliveOf(s)) }
+                docJob = scope.launch {
+                    while (isActive) {
+                        runCatching { onParticipants(aliveOf(fetchRow(chatId))) }
+                        delay(2_000)
+                    }
+                }
                 beat = scope.launch {
                     while (true) {
                         delay(15_000)
-                        runCatching { ref.update("participants.$me", System.currentTimeMillis()).await() }
+                        runCatching { SupabaseApi.rpc("gc_beat", JSONObject().put("p_chat", chatId).put("p_now", System.currentTimeMillis())) }
                     }
                 }
             } catch (e: Exception) {
@@ -179,10 +195,8 @@ class GroupCallManager(private val context: Context, private val calls: CallMana
         if (id.isEmpty()) return
         scope.launch {
             runCatching {
-                val ref = db.collection("groupCalls").document(id)
-                ref.update("participants.$m", FieldValue.delete()).await()
-                if (aliveOf(ref.get().await()).isEmpty()) {
-                    ref.update("active", false).await()
+                SupabaseApi.rpc("gc_leave", JSONObject().put("p_chat", id))
+                if (aliveOf(fetchRow(id)).isEmpty()) {
                     onLog?.invoke(id, "group-end", ((System.currentTimeMillis() - started) / 1000).toInt())
                 }
             }
@@ -191,8 +205,8 @@ class GroupCallManager(private val context: Context, private val calls: CallMana
 
     private fun leaveLocal() {
         beat?.cancel(); beat = null
-        docReg?.remove(); docReg = null
-        sigReg?.remove(); sigReg = null
+        docJob?.cancel(); docJob = null
+        sigJob?.cancel(); sigJob = null
         consumer?.cancel(); consumer = null
         inbox?.close(); inbox = null
         peers.values.forEach { runCatching { it.pc.close(); it.pc.dispose() } }
@@ -311,8 +325,10 @@ class GroupCallManager(private val context: Context, private val calls: CallMana
         val from = me
         scope.launch {
             runCatching {
-                db.collection("groupCalls").document(id).collection("signals")
-                    .add(mapOf("from" to from, "to" to to, "type" to type, "data" to data, "ts" to System.currentTimeMillis())).await()
+                SupabaseApi.insert(
+                    "group_signals",
+                    JSONObject().put("chat_id", id).put("from_uid", from).put("to_uid", to).put("type", type).put("data", data).put("ts", System.currentTimeMillis())
+                )
             }
         }
     }

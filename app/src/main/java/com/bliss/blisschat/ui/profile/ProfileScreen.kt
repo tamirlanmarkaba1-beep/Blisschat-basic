@@ -1,5 +1,6 @@
 package com.bliss.blisschat.ui.profile
 
+import com.bliss.blisschat.ui.event.GarlandTop
 import androidx.compose.material.icons.filled.Lock
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -97,7 +98,7 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
     val user = s.user
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        com.bliss.blisschat.ui.event.GarlandTop(user?.garlandOnAccount == true)
+        GarlandTop(user?.garlandOnAccount == true)
         if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // Banner with wavy blobs

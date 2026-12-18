@@ -313,12 +313,8 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 
     /** Last posts of a public channel (plain text, readable by everybody). */
     suspend fun recentPosts(chat: Chat, me: String, limit: Long = 4): List<Pair<Message, Content>> {
-        val col = chats.document(chat.id).collection("messages")
-        val fresh = runCatching { col.whereEqualTo("pub", true).orderBy(FieldPath.documentId(), Query.Direction.DESCENDING).limit(limit).get().await().documents }.getOrDefault(emptyList())
-        val old = runCatching { col.orderBy("ts", Query.Direction.DESCENDING).limit(limit).get().await().documents }.getOrDefault(emptyList())
-        val docs = (fresh + old).distinctBy { it.id }.sortedByDescending { it.getLong("ts") ?: 0L }.take(limit.toInt())
-        return docs.mapNotNull { d ->
-            val m = d.toMessage(chat.id) ?: return@mapNotNull null
+        val posts = runCatching { com.bliss.blisschat.data.supabase.SupabaseChat.publicPosts(chat.id, limit.toInt()) }.getOrDefault(emptyList())
+        return posts.mapNotNull { m ->
             if (m.deleted) return@mapNotNull null
             val c = e2ee.decryptOrNull(chat, me, m.senderId, m.env) ?: return@mapNotNull null
             if (c.kind == Content.KIND_CALL) null else m to c
@@ -416,6 +412,7 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
     /** Deletes a group with all of its messages and keys (owner or Super Admin). */
     suspend fun deleteChat(chatId: String): Result<Unit> = runCatching {
         val pubName = chats.document(chatId).get().await().getString("username").orEmpty()
+        runCatching { com.bliss.blisschat.data.supabase.SupabaseChat.purge(chatId) }
         for (sub in listOf("messages", "keys", "stats")) {
             val col = chats.document(chatId).collection(sub)
             while (true) {
@@ -440,81 +437,28 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 
     /* --------------------------------------------------------------- messages */
 
-    /**
-     * The messages of a chat. Three listeners are merged: the new messages by their "members" list, the posts of public channels
-     * ("pub"), and the old messages (the old rules need get(); if that fails the error is ignored).
-     * No index is needed: new message ids start with the time, so the document id is the order.
-     */
-    fun observeMessages(chatId: String): Flow<List<Message>> = callbackFlow {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-        val col = chats.document(chatId).collection("messages")
-        val parts = HashMap<String, List<DocumentSnapshot>>()
-        fun push() {
-            val all = parts.values.flatten().distinctBy { it.id }.sortedBy { it.getLong("ts") ?: 0L }.takeLast(300)
-            trySend(all.mapNotNull { it.toMessage(chatId) })
-        }
-        val byMembers = col.whereArrayContains("members", uid).orderBy(FieldPath.documentId()).limitToLast(300)
-            .addSnapshotListener { snap, err ->
-                if (err != null) { close(err); return@addSnapshotListener }
-                parts["members"] = snap?.documents.orEmpty(); push()
-            }
-        val byPub = col.whereEqualTo("pub", true).orderBy(FieldPath.documentId()).limitToLast(300)
-            .addSnapshotListener { snap, err -> if (err == null) { parts["pub"] = snap?.documents.orEmpty(); push() } }
-        val old = col.orderBy("ts", Query.Direction.ASCENDING).limitToLast(300)
-            .addSnapshotListener { snap, err -> if (err == null) { parts["old"] = snap?.documents.orEmpty(); push() } }
-        awaitClose { byMembers.remove(); byPub.remove(); old.remove() }
-    }
+    /** The messages of a chat. They live in Supabase now (see data/supabase/SupabaseChat.kt). */
+    fun observeMessages(chatId: String): Flow<List<Message>> = com.bliss.blisschat.data.supabase.SupabaseChat.observe(chatId)
 
     /** A message id that sorts by time (see observeMessages). */
-    private fun newMessageId(now: Long) = "%013d_%s".format(now, UUID.randomUUID().toString().take(8))
+    private fun newMessageId(now: Long) = String.format(java.util.Locale.ROOT, "%013d_%s", now, UUID.randomUUID().toString().take(8))
 
     suspend fun send(chat: Chat, me: String, content: Content, notify: Boolean = true): Result<Unit> = runCatching {
         val env = e2ee.encrypt(chat, me, content)
         val now = System.currentTimeMillis()
-        val msgRef = chats.document(chat.id).collection("messages").document(newMessageId(now))
-        val members = (chat.members + me).distinct()
+        val id = newMessageId(now)
         val pub = chat.type == ChatType.CHANNEL && chat.username.isNotEmpty()
-        fun body(): Map<String, Any> = buildMap {
-            put("senderId", me); put("ct", env.ct); put("a", env.a); put("b", env.b); put("ts", now)
-            put("readBy", listOf(me)); put("deleted", false); put("members", members)
-            if (pub) put("pub", true)
+        com.bliss.blisschat.data.supabase.SupabaseChat.send(chat.id, id, me, env, now, pub)
+        // the preview in the chat list: only a convenience, so a failure here never fails the sending
+        runCatching {
+            chats.document(chat.id).update(
+                mapOf(
+                    "lastEnv" to mapOf("ct" to env.ct, "a" to env.a, "b" to env.b),
+                    "lastMsgId" to id, "lastSenderId" to me, "lastAt" to now, "readers" to listOf(me)
+                )
+            ).await()
         }
-        val batch = db.batch()
-        batch.set(msgRef, body())
-        batch.update(
-            chats.document(chat.id),
-            mapOf(
-                "lastEnv" to mapOf("ct" to env.ct, "a" to env.a, "b" to env.b),
-                "lastMsgId" to msgRef.id, "lastSenderId" to me, "lastAt" to now, "readers" to listOf(me)
-            )
-        )
-        try {
-            batch.commit().await()
-        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
-            if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-            // the batch was refused as a whole: write the two parts one by one to see which one the rules reject
-            val msgData = body()
-            try {
-                msgRef.set(msgData).await()
-            } catch (e2: com.google.firebase.firestore.FirebaseFirestoreException) {
-                val d = runCatching { chats.document(chat.id).get(com.google.firebase.firestore.Source.SERVER).await() }
-                val why = d.fold({ snap ->
-                    if (!snap.exists()) "чата нет в базе"
-                    else {
-                        val members = (snap.get("members") as? List<*>).orEmpty()
-                        "тип ${snap.getString("type")}, вы ${if (me in members) "участник" else "НЕ участник"}, владелец ${if (snap.getString("ownerId") == me) "вы" else "не вы"}"
-                    }
-                }, { "чат не читается: ${it.message?.take(60)}" })
-                throw RuntimeException("Правила отклонили само сообщение (${e2.code.name}; $why)")
-            }
-            // the message is stored; only the chat-list preview could not be refreshed
-            runCatching {
-                chats.document(chat.id).update(
-                    mapOf("lastEnv" to mapOf("ct" to env.ct, "a" to env.a, "b" to env.b), "lastMsgId" to msgRef.id, "lastSenderId" to me, "lastAt" to now, "readers" to listOf(me))
-                ).await()
-            }
-        }
-        if (notify) PushRelay.notifyMessage(chat.id, msgRef.id)
+        if (notify) PushRelay.notifyMessage(chat.id, id, if (chat.secret) "" else env.ct)
         Unit
     }.mapFailure()
 
@@ -642,22 +586,8 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
     suspend fun markRead(chat: Chat, me: String, messages: List<Message>) {
         val unread = messages.filter { me !in it.readBy && !it.deleted }.takeLast(100)
         if (unread.isEmpty() && !chat.unreadFor(me)) return
-        runCatching {
-            val batch = db.batch()
-            unread.filter { it.acl }.forEach {
-                batch.update(chats.document(chat.id).collection("messages").document(it.id),
-                    "readBy", FieldValue.arrayUnion(me))
-            }
-            if (chat.unreadFor(me)) batch.update(chats.document(chat.id), "readers", FieldValue.arrayUnion(me))
-            batch.commit().await()
-        }
-        // old messages only change while get() works in the rules; a failure here is not an error
-        val legacy = unread.filter { !it.acl }
-        if (legacy.isNotEmpty()) runCatching {
-            val batch = db.batch()
-            legacy.forEach { batch.update(chats.document(chat.id).collection("messages").document(it.id), "readBy", FieldValue.arrayUnion(me)) }
-            batch.commit().await()
-        }
+        if (unread.isNotEmpty()) runCatching { com.bliss.blisschat.data.supabase.SupabaseChat.markRead(chat.id, unread.map { it.id }) }
+        if (chat.unreadFor(me)) runCatching { chats.document(chat.id).update("readers", FieldValue.arrayUnion(me)).await() }
     }
 
     /** Pins a message under the chat header (null = unpin). Only the id is stored, the text stays encrypted in the message. */
@@ -668,19 +598,12 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 
     /** Sets, changes or (emoji == null) removes my reaction. */
     suspend fun react(chatId: String, messageId: String, me: String, emoji: String?): Result<Unit> = runCatching {
-        chats.document(chatId).collection("messages").document(messageId)
-            .update(FieldPath.of("reactions", me), emoji ?: FieldValue.delete()).await()
-        Unit
+        com.bliss.blisschat.data.supabase.SupabaseChat.react(chatId, messageId, emoji)
     }.mapFailure()
 
     suspend fun deleteForEveryone(chat: Chat, message: Message, mediaPath: String?): Result<Unit> = runCatching {
-        val batch = db.batch()
-        batch.update(
-            chats.document(chat.id).collection("messages").document(message.id),
-            mapOf("deleted" to true, "ct" to "", "a" to "", "b" to "", "reactions" to emptyMap<String, String>())
-        )
-        if (chat.lastMsgId == message.id) batch.update(chats.document(chat.id), "lastEnv", FieldValue.delete())
-        batch.commit().await()
+        com.bliss.blisschat.data.supabase.SupabaseChat.delete(chat.id, message.id)
+        if (chat.lastMsgId == message.id) runCatching { chats.document(chat.id).update("lastEnv", FieldValue.delete()).await() }
         if (!mediaPath.isNullOrEmpty()) runCatching {
             if (mediaPath.startsWith("m:")) db.collection("media").document(mediaPath.removePrefix("m:")).delete().await()
             else storage.reference.child(mediaPath).delete().await()

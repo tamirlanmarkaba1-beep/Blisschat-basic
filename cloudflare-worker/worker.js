@@ -9,7 +9,7 @@
 // Security: the caller's own ID token is used to read the chat / message / call from Firestore, so Firestore's
 // security rules decide whether the caller is allowed to see them. Only then is the push sent, with the service
 // account stored in the SERVICE_ACCOUNT_JSON secret (never in the code, never in the app).
-// Pushes carry NO message text (messages are end-to-end encrypted): only "who" and "where".
+// Pushes show the text of ordinary chats (the app sends it along); secret chats stay hidden.
 
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const DATASTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
@@ -136,9 +136,8 @@ async function handleMessage(env, idToken, uid, body) {
   const members = strings(chat.fields.members);
   if (!members.includes(uid)) return json({ error: "forbidden" }, 403);
 
-  const msg = await fsGet(env, `chats/${chatId}/messages/${msgId}`, idToken);
-  if (!msg || str(msg.fields.senderId) !== uid) return json({ error: "not your message" }, 403);
-  const ts = Number((msg.fields.ts && msg.fields.ts.integerValue) || 0);
+  // Messages are stored in Supabase now: the id starts with the send time ("%013d_xxxx"), the text comes from the caller.
+  const ts = Number(String(msgId).split("_")[0]) || 0;
   if (Math.abs(Date.now() - ts) > 5 * 60 * 1000) return json({ error: "message too old" }, 400);
 
   const admin = await adminToken(env);
@@ -149,7 +148,7 @@ async function handleMessage(env, idToken, uid, body) {
 
   // Ordinary chats are stored as plain JSON, so the notification can show the text. Secret chats stay hidden.
   let preview = "Новое сообщение";
-  const ct = str(msg.fields.ct).trim();
+  const ct = String((body && body.ct) || "").trim();
   if (!(chat.fields.secret && chat.fields.secret.booleanValue) && ct.startsWith("{")) {
     try {
       const c = JSON.parse(ct);
@@ -205,6 +204,107 @@ async function handleCall(env, idToken, uid, body) {
   return json({ ok: true });
 }
 
+/* ------------------------------------------------------------------ Supabase access token */
+
+let jwksCache = { keys: null, exp: 0 };
+
+async function firebaseKeys() {
+  const now = Date.now();
+  if (jwksCache.keys && jwksCache.exp > now) return jwksCache.keys;
+  const r = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+  const j = await r.json();
+  const keys = j.keys || [];
+  // an empty answer is not cached, otherwise one bad response would block every login for an hour
+  jwksCache = { keys, exp: keys.length ? now + 60 * 60 * 1000 : 0 };
+  return keys;
+}
+
+function b64urlToBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+
+/** Checks the signature, issuer, audience and expiry of a Firebase ID token. Returns its payload or null. */
+async function verifyFirebaseToken(env, idToken) {
+  try {
+    const [h, p, s] = idToken.split(".");
+    if (!h || !p || !s) return null;
+    const header = JSON.parse(new TextDecoder().decode(b64urlToBytes(h)));
+    const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(p)));
+    const now = Math.floor(Date.now() / 1000);
+    if (header.alg !== "RS256") return null;
+    if (payload.aud !== env.FIREBASE_PROJECT_ID) return null;
+    if (payload.iss !== `https://securetoken.google.com/${env.FIREBASE_PROJECT_ID}`) return null;
+    if (!payload.sub || payload.exp < now) return null;
+    let jwk = (await firebaseKeys()).find((k) => k.kid === header.kid);
+    if (!jwk) { jwksCache.exp = 0; jwk = (await firebaseKeys()).find((k) => k.kid === header.kid); }   // keys rotate: look once more
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlToBytes(s), new TextEncoder().encode(h + "." + p));
+    return ok ? payload : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function signHs256(secret, payload) {
+  const unsigned = textB64url(JSON.stringify({ alg: "HS256", typ: "JWT" })) + "." + textB64url(JSON.stringify(payload));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(unsigned));
+  return unsigned + "." + b64url(sig);
+}
+
+/**
+ * POST /supabase-token: gives the app a Supabase access token for the signed-in Firebase user.
+ * The token carries the lists of chats the user belongs to (claims r / w / p / o) so that Supabase's row security can
+ * decide who sees which messages without asking Firestore (see supabase/chat.sql).
+ *   r: chats he may read      nw: channels he is only a subscriber of (he may not write there; he may write to every other chat of r)
+ *   p: his own PUBLIC channels (posts there are visible to everybody)      o: chats he owns
+ */
+async function handleSupabaseToken(env, idToken) {
+  if (!env.SUPABASE_JWT_SECRET) return json({ error: "SUPABASE_JWT_SECRET is not set" }, 500);
+  const payload = await verifyFirebaseToken(env, idToken);
+  if (!payload) return json({ error: "bad token" }, 401);
+  const uid = payload.sub;
+
+  const admin = await adminToken(env);
+  const q = {
+    structuredQuery: {
+      from: [{ collectionId: "chats" }],
+      where: { fieldFilter: { field: { fieldPath: "members" }, op: "ARRAY_CONTAINS", value: { stringValue: uid } } },
+      select: { fields: [{ fieldPath: "type" }, { fieldPath: "ownerId" }, { fieldPath: "username" }] },
+      limit: 3000,
+    },
+  };
+  const r = await fetch(`${docsUrl(env)}:runQuery`, {
+    method: "POST",
+    headers: { authorization: "Bearer " + admin, "content-type": "application/json" },
+    body: JSON.stringify(q),
+  });
+  if (!r.ok) {
+    console.log("runQuery failed", r.status, (await r.text()).slice(0, 200));
+    return json({ error: "chat list unavailable" }, 502);
+  }
+  const rows = await r.json();
+  const rd = [], nowrite = [], pub = [], own = [];
+  for (const row of rows) {
+    if (!row.document) continue;
+    const id = row.document.name.split("/").pop();
+    const f = row.document.fields || {};
+    const type = str(f.type);
+    const owner = str(f.ownerId) === uid;
+    rd.push(id);
+    if (type === "CHANNEL" && !owner) nowrite.push(id);
+    if (owner) own.push(id);
+    if (owner && type === "CHANNEL" && str(f.username)) pub.push(id);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const exp = now + 60 * 60;
+  const token = await signHs256(env.SUPABASE_JWT_SECRET, { aud: "authenticated", role: "authenticated", sub: uid, iat: now, exp, r: rd, nw: nowrite, p: pub, o: own });
+  return json({ token, exp, chats: rd.length });
+}
+
 /* ------------------------------------------------------------------ entry point */
 
 export default {
@@ -213,6 +313,9 @@ export default {
 
     const auth = request.headers.get("authorization") || "";
     const idToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    if (new URL(request.url).pathname === "/supabase-token") {
+      try { return await handleSupabaseToken(env, idToken); } catch (e) { console.log("supabase-token error", String(e)); return json({ error: "server error" }, 500); }
+    }
     const uid = uidOf(idToken);
     if (!uid) return json({ error: "missing token" }, 401);
 

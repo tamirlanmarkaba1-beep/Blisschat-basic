@@ -1,5 +1,6 @@
 package com.bliss.blisschat.ui.feed
 
+import com.bliss.blisschat.ui.event.GarlandTop
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -110,7 +111,7 @@ fun ChannelProfileScreen(container: AppContainer, chatId: String, onBack: () -> 
     val likes = clips.sumOf { it.likes }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        com.bliss.blisschat.ui.event.GarlandTop(garland)
+        GarlandTop(garland)
         LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth()) {

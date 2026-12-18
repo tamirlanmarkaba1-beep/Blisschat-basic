@@ -22,8 +22,9 @@ object PushRelay {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun notifyMessage(chatId: String, msgId: String) =
-        post("/message", JSONObject().put("chatId", chatId).put("msgId", msgId))
+    /** [ct] is the message body of an ordinary chat (the worker shows its text in the push); empty for secret chats. */
+    fun notifyMessage(chatId: String, msgId: String, ct: String = "") =
+        post("/message", JSONObject().put("chatId", chatId).put("msgId", msgId).put("ct", ct))
 
     fun notifyCall(callId: String) =
         post("/call", JSONObject().put("callId", callId))
