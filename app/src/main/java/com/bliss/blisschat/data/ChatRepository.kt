@@ -12,6 +12,7 @@ import com.bliss.blisschat.data.crypto.E2EE
 import com.bliss.blisschat.data.push.PushRelay
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -312,7 +313,10 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 
     /** Last posts of a public channel (plain text, readable by everybody). */
     suspend fun recentPosts(chat: Chat, me: String, limit: Long = 4): List<Pair<Message, Content>> {
-        val docs = chats.document(chat.id).collection("messages").orderBy("ts", Query.Direction.DESCENDING).limit(limit).get().await().documents
+        val col = chats.document(chat.id).collection("messages")
+        val fresh = runCatching { col.whereEqualTo("pub", true).orderBy(FieldPath.documentId(), Query.Direction.DESCENDING).limit(limit).get().await().documents }.getOrDefault(emptyList())
+        val old = runCatching { col.orderBy("ts", Query.Direction.DESCENDING).limit(limit).get().await().documents }.getOrDefault(emptyList())
+        val docs = (fresh + old).distinctBy { it.id }.sortedByDescending { it.getLong("ts") ?: 0L }.take(limit.toInt())
         return docs.mapNotNull { d ->
             val m = d.toMessage(chat.id) ?: return@mapNotNull null
             if (m.deleted) return@mapNotNull null
@@ -436,26 +440,47 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 
     /* --------------------------------------------------------------- messages */
 
+    /**
+     * The messages of a chat. Three listeners are merged: the new messages by their "members" list, the posts of public channels
+     * ("pub"), and the old messages (the old rules need get(); if that fails the error is ignored).
+     * No index is needed: new message ids start with the time, so the document id is the order.
+     */
     fun observeMessages(chatId: String): Flow<List<Message>> = callbackFlow {
-        val reg = chats.document(chatId).collection("messages")
-            .orderBy("ts", Query.Direction.ASCENDING).limitToLast(300)
+        val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+        val col = chats.document(chatId).collection("messages")
+        val parts = HashMap<String, List<DocumentSnapshot>>()
+        fun push() {
+            val all = parts.values.flatten().distinctBy { it.id }.sortedBy { it.getLong("ts") ?: 0L }.takeLast(300)
+            trySend(all.mapNotNull { it.toMessage(chatId) })
+        }
+        val byMembers = col.whereArrayContains("members", uid).orderBy(FieldPath.documentId()).limitToLast(300)
             .addSnapshotListener { snap, err ->
                 if (err != null) { close(err); return@addSnapshotListener }
-                trySend(snap?.documents?.mapNotNull { it.toMessage(chatId) }.orEmpty())
+                parts["members"] = snap?.documents.orEmpty(); push()
             }
-        awaitClose { reg.remove() }
+        val byPub = col.whereEqualTo("pub", true).orderBy(FieldPath.documentId()).limitToLast(300)
+            .addSnapshotListener { snap, err -> if (err == null) { parts["pub"] = snap?.documents.orEmpty(); push() } }
+        val old = col.orderBy("ts", Query.Direction.ASCENDING).limitToLast(300)
+            .addSnapshotListener { snap, err -> if (err == null) { parts["old"] = snap?.documents.orEmpty(); push() } }
+        awaitClose { byMembers.remove(); byPub.remove(); old.remove() }
     }
+
+    /** A message id that sorts by time (see observeMessages). */
+    private fun newMessageId(now: Long) = "%013d_%s".format(now, UUID.randomUUID().toString().take(8))
 
     suspend fun send(chat: Chat, me: String, content: Content, notify: Boolean = true): Result<Unit> = runCatching {
         val env = e2ee.encrypt(chat, me, content)
         val now = System.currentTimeMillis()
-        val msgRef = chats.document(chat.id).collection("messages").document()
+        val msgRef = chats.document(chat.id).collection("messages").document(newMessageId(now))
+        val members = (chat.members + me).distinct()
+        val pub = chat.type == ChatType.CHANNEL && chat.username.isNotEmpty()
+        fun body(): Map<String, Any> = buildMap {
+            put("senderId", me); put("ct", env.ct); put("a", env.a); put("b", env.b); put("ts", now)
+            put("readBy", listOf(me)); put("deleted", false); put("members", members)
+            if (pub) put("pub", true)
+        }
         val batch = db.batch()
-        batch.set(
-            msgRef,
-            mapOf("senderId" to me, "ct" to env.ct, "a" to env.a, "b" to env.b, "ts" to now,
-                "readBy" to listOf(me), "deleted" to false)
-        )
+        batch.set(msgRef, body())
         batch.update(
             chats.document(chat.id),
             mapOf(
@@ -468,7 +493,7 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
         } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
             if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
             // the batch was refused as a whole: write the two parts one by one to see which one the rules reject
-            val msgData = mapOf("senderId" to me, "ct" to env.ct, "a" to env.a, "b" to env.b, "ts" to now, "readBy" to listOf(me), "deleted" to false)
+            val msgData = body()
             try {
                 msgRef.set(msgData).await()
             } catch (e2: com.google.firebase.firestore.FirebaseFirestoreException) {
@@ -598,8 +623,9 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
     private suspend fun storeMedia(chatId: String, me: String, cipher: ByteArray): String {
         require(cipher.size < 900_000) { "Файл слишком большой" }
         val id = UUID.randomUUID().toString()
+        val members = runCatching { (chats.document(chatId).get().await().get("members") as? List<*>)?.filterIsInstance<String>() }.getOrNull().orEmpty()
         db.collection("media").document(id)
-            .set(mapOf("chatId" to chatId, "by" to me, "ts" to System.currentTimeMillis(), "ct" to Blob.fromBytes(cipher))).await()
+            .set(mapOf("chatId" to chatId, "by" to me, "ts" to System.currentTimeMillis(), "ct" to Blob.fromBytes(cipher), "members" to (members + me).distinct())).await()
         return "m:$id"
     }
 
@@ -618,11 +644,18 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
         if (unread.isEmpty() && !chat.unreadFor(me)) return
         runCatching {
             val batch = db.batch()
-            unread.forEach {
+            unread.filter { it.acl }.forEach {
                 batch.update(chats.document(chat.id).collection("messages").document(it.id),
                     "readBy", FieldValue.arrayUnion(me))
             }
             if (chat.unreadFor(me)) batch.update(chats.document(chat.id), "readers", FieldValue.arrayUnion(me))
+            batch.commit().await()
+        }
+        // old messages only change while get() works in the rules; a failure here is not an error
+        val legacy = unread.filter { !it.acl }
+        if (legacy.isNotEmpty()) runCatching {
+            val batch = db.batch()
+            legacy.forEach { batch.update(chats.document(chat.id).collection("messages").document(it.id), "readBy", FieldValue.arrayUnion(me)) }
             batch.commit().await()
         }
     }

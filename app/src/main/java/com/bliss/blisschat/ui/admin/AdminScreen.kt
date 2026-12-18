@@ -92,6 +92,28 @@ fun AdminScreen(container: AppContainer, onBack: () -> Unit) {
                     status?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
                 }
             }
+            item {
+                Card {
+                    Text("🎄 Новогодний кейс", style = MaterialTheme.typography.titleMedium)
+                    var n by remember { mutableStateOf("1") }
+                    var confirmAll by remember { mutableStateOf(false) }
+                    Spacer(Modifier.height(6.dp))
+                    PillTextField(n, { n = it.filter { ch -> ch.isDigit() }.take(4) }, "Сколько кейсов")
+                    val count = n.toLongOrNull() ?: 0L
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Button(enabled = count > 0, onClick = { vm.giveCaseSelf(count) }) { Text("Себе") }
+                        androidx.compose.material3.FilledTonalButton(enabled = count > 0 && found != null, onClick = { vm.giveCase(count) }) { Text(found?.let { "@" + it.username } ?: "Найденному") }
+                    }
+                    androidx.compose.material3.FilledTonalButton(enabled = count > 0, onClick = { confirmAll = true }, modifier = Modifier.padding(top = 6.dp)) { Text("Всем аккаунтам") }
+                    if (confirmAll) AlertDialog(
+                        onDismissRequest = { confirmAll = false }, shape = RoundedCornerShape(28.dp),
+                        title = { Text("Выдать всем?") }, text = { Text("Каждый аккаунт получит кейсов: $count.") },
+                        confirmButton = { TextButton(onClick = { vm.giveCaseAll(count); confirmAll = false }) { Text("Выдать") } },
+                        dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Отмена") } }
+                    )
+                    status?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
             item { Text("Группы", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp)) }
             if (groups.isEmpty()) item { Text("Групп пока нет", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(groups, key = { it.id }) { g ->

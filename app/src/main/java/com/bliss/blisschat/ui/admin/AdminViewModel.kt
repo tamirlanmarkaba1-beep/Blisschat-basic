@@ -46,6 +46,23 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
     fun grantCoins(amount: Long) = act { u, _ -> c.economy.adminGrantCoins(u.uid, amount) }
     fun setPremium(v: Boolean) = act { u, _ -> c.economy.adminGrantItem(u.uid, com.bliss.blisschat.data.economy.Shop.PREMIUM, v) }
 
+    /** New Year event: cases for the found user, for the admin himself, and for every account. */
+    fun giveCase(count: Long) = act { u, _ -> c.event.adminGiveCase(u.uid, count) }
+    fun giveCaseSelf(count: Long) {
+        val actor = me.value ?: return
+        viewModelScope.launch {
+            c.event.adminGiveCase(actor.uid, count)
+                .onSuccess { _status.value = "Вам выдано кейсов: $count" }.onFailure { _status.value = it.message ?: "Ошибка" }
+        }
+    }
+    fun giveCaseAll(count: Long) {
+        _status.value = "Выдаём кейсы всем…"
+        viewModelScope.launch {
+            c.event.adminGiveCaseToAll(count)
+                .onSuccess { _status.value = "Выдано всем аккаунтам: $it × $count" }.onFailure { _status.value = it.message ?: "Ошибка" }
+        }
+    }
+
     private fun act(block: suspend (UserProfile, UserProfile) -> Result<Unit>) {
         val actor = me.value ?: return
         val target = _found.value ?: return

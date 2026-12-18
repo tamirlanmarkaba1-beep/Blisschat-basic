@@ -205,6 +205,7 @@ private fun MainNav(container: AppContainer) {
                 val id = e.arguments?.getString("id").orEmpty()
                 com.bliss.blisschat.ui.feed.ChannelProfileScreen(container, id, onBack = { nav.popBackStack() }, onOpenChat = { nav.navigate("chat/$id") }, onOpenShop = { nav.navigate("shop") })
             }
+            composable("event") { com.bliss.blisschat.ui.event.EventScreen(container) { nav.popBackStack() } }
             composable("shop") { com.bliss.blisschat.ui.shop.ShopScreen(container) { nav.popBackStack() } }
             composable("settings/diag") { com.bliss.blisschat.ui.settings.DiagnosticsPage(container) { nav.popBackStack() } }
             composable("settings/bots") { BotsPage(container) { nav.popBackStack() } }

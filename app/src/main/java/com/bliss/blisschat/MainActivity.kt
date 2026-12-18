@@ -87,7 +87,11 @@ class MainActivity : ComponentActivity() {
                         runCatching { java.io.File(filesDir, "last_crash.txt").takeIf { it.exists() }?.readText() }.getOrNull()
                     )
                 }
-                BlissTheme(darkTheme = s.dark, hue = s.hue, dynamic = s.dynamicColors, plugin = look) {
+                val sess by container.session.collectAsStateWithLifecycle()
+                val myProfile = (sess as? com.bliss.blisschat.Session.Ready)?.user
+                val winterOn = s.evWinter && myProfile?.ev("ev_theme") == true
+                val snowOn = s.evSnow && myProfile?.ev("ev_snow") == true
+                BlissTheme(darkTheme = s.dark, hue = s.hue, dynamic = s.dynamicColors, plugin = look, winter = winterOn) {
                     crashState.value?.let { text ->
                         androidx.compose.material3.AlertDialog(
                             onDismissRequest = {},
@@ -107,7 +111,12 @@ class MainActivity : ComponentActivity() {
                     }
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.bliss.blisschat.ui.glass.LocalGlassQuality provides com.bliss.blisschat.ui.glass.GlassQuality.of(s.glassQuality)
-                    ) { AppRoot(container) }
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            AppRoot(container)
+                            if (snowOn) com.bliss.blisschat.ui.event.SnowOverlay()
+                        }
+                    }
                 }
             }
         }

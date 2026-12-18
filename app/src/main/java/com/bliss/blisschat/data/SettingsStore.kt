@@ -36,7 +36,10 @@ data class AppSettings(
     /** BETA theme "liquid glass": translucent surfaces over a soft animated colour backdrop. */
     val glassTheme: Boolean = com.bliss.blisschat.BuildConfig.GLASS,
     /** Strength of the real glass effect in the glass app: LOW, HIGH, ULTRA, EXTREME. */
-    val glassQuality: String = "HIGH"
+    val glassQuality: String = "HIGH",
+    /** New Year event: snowfall and winter theme switched on (only works while the item is owned). */
+    val evSnow: Boolean = true,
+    val evWinter: Boolean = true
 )
 
 class SettingsStore(private val context: Context) {
@@ -55,6 +58,8 @@ class SettingsStore(private val context: Context) {
         val HIDE_ONLINE = booleanPreferencesKey("hide_online")
         val DYNAMIC = booleanPreferencesKey("dynamic_colors")
         val GLASS = booleanPreferencesKey("glass_theme")
+        val EV_SNOW = booleanPreferencesKey("ev_snow")
+        val EV_WINTER = booleanPreferencesKey("ev_winter")
         val GLASS_Q = androidx.datastore.preferences.core.stringPreferencesKey("glass_quality")
     }
 
@@ -73,7 +78,9 @@ class SettingsStore(private val context: Context) {
             hideOnline = p[Keys.HIDE_ONLINE] ?: false,
             dynamicColors = p[Keys.DYNAMIC] ?: false,
             glassTheme = p[Keys.GLASS] ?: com.bliss.blisschat.BuildConfig.GLASS,
-            glassQuality = p[Keys.GLASS_Q] ?: "HIGH"
+            glassQuality = p[Keys.GLASS_Q] ?: "HIGH",
+            evSnow = p[Keys.EV_SNOW] ?: true,
+            evWinter = p[Keys.EV_WINTER] ?: true
         )
     }
 
@@ -81,6 +88,8 @@ class SettingsStore(private val context: Context) {
     /** hue -1 = the colourless "black" palette */
     suspend fun setHue(value: Float) = context.dataStore.edit { it[Keys.HUE] = if (value < 0f) -1f else value.coerceIn(0f, 360f) }
     suspend fun setDynamicColors(v: Boolean) = context.dataStore.edit { it[Keys.DYNAMIC] = v }
+    suspend fun setEvSnow(v: Boolean) = context.dataStore.edit { it[Keys.EV_SNOW] = v }
+    suspend fun setEvWinter(v: Boolean) = context.dataStore.edit { it[Keys.EV_WINTER] = v }
     suspend fun setGlassTheme(v: Boolean) = context.dataStore.edit { it[Keys.GLASS] = v }
     suspend fun setGlassQuality(v: String) = context.dataStore.edit { it[Keys.GLASS_Q] = v }
     suspend fun setRememberMe(value: Boolean) = context.dataStore.edit { it[Keys.REMEMBER] = value }

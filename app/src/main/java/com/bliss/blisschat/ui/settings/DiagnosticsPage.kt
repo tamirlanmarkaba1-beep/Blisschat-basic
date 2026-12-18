@@ -77,7 +77,7 @@ fun DiagnosticsPage(container: AppContainer, onBack: () -> Unit) {
                         firstChat?.let { id ->
                             step("чат $id: документ") { if (db.collection("chats").document(id).get().await().exists()) "читается" else "нет" }
                             memberOk = step("правила: членство в чате $id через get()") { db.collection("getprobe2").document(id).get(srv).await(); "ок" }
-                            msgsOk = step("чат $id: сообщения") { "${db.collection("chats").document(id).collection("messages").limit(1).get(com.google.firebase.firestore.Source.SERVER).await().size()} шт." }
+                            msgsOk = step("чат $id: сообщения (без get)") { "${db.collection("chats").document(id).collection("messages").whereArrayContains("members", uid).orderBy(com.google.firebase.firestore.FieldPath.documentId()).limit(1).get(com.google.firebase.firestore.Source.SERVER).await().size()} шт." }
                             step("чат $id: запись статистики") {
                                 db.collection("chats").document(id).collection("stats").document(uid)
                                     .set(mapOf("minutes" to 0, "messages" to 0, "selfTag" to "", "ts" to System.currentTimeMillis())).await(); "записано"
@@ -87,7 +87,8 @@ fun DiagnosticsPage(container: AppContainer, onBack: () -> Unit) {
                     add("\nВЫВОД: " + when {
                         uid == null -> "нет входа в аккаунт."
                         !rulesNew -> "на сервере ДРУГИЕ (старые) правила. Откройте Firebase → Firestore → Rules, вставьте весь firestore.rules из проекта, нажмите «Опубликовать» и убедитесь, что нет красной ошибки."
-                        !getOk -> "правила новые, но get() внутри правил не работает (проблема проекта Firebase). Пришлите этот отчёт — переделаю доступ к сообщениям без get()."
+                        !getOk && msgsOk == true -> "get() в правилах не работает (проблема проекта Firebase), но сообщения читаются в обход него — сообщения и фото должны работать. Не работает только то, что в правилах смотрит в чужие документы (статистика групп, часть остального)."
+                        !getOk -> "правила новые, но get() внутри правил не работает, и сообщения без него тоже не читаются. Пришлите этот отчёт."
                         memberOk == false -> "get() работает, но проверка «вы участник чата» не проходит: данные чата не совпадают с правилами. Пришлите отчёт."
                         msgsOk == false -> "правила и get() в порядке, но сообщения всё равно закрыты. Пришлите этот отчёт."
                         else -> "связь и правила в порядке."

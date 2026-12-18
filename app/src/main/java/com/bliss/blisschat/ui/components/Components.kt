@@ -339,7 +339,17 @@ internal fun decodeDataUri(uri: String): androidx.compose.ui.graphics.ImageBitma
 }
 
 @Composable
-fun Avatar(url: String, name: String, size: Dp = 48.dp, modifier: Modifier = Modifier) {
+fun Avatar(url: String, name: String, size: Dp = 48.dp, modifier: Modifier = Modifier, frame: Boolean = false) {
+    if (!frame) { AvatarBody(url, name, size, modifier); return }
+    // New Year event frame: drawn around (and over) the avatar, outside its clip
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        AvatarBody(url, name, size, Modifier)
+        com.bliss.blisschat.ui.event.AvatarFrameOverlay(size)
+    }
+}
+
+@Composable
+private fun AvatarBody(url: String, name: String, size: Dp, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier.size(size).clip(AvatarShape).background(scheme.primaryContainer),

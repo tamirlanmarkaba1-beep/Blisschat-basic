@@ -112,6 +112,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.bliss.blisschat.ui.event.snowyBubble
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.animateDpAsState
@@ -367,6 +368,13 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
     }
     val g = glassActive()
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+    run {
+        // New Year garland of the other person (direct chat) or of the channel's owner (channel)
+        val owner = chat?.ownerId?.let { s.users[it] }
+        val show = (chat?.type == ChatType.DIRECT && other?.garlandOnAccount == true) ||
+            (chat?.type == ChatType.CHANNEL && owner != null && owner.garlandTarget == chat.id && owner.ev("ev_garland"))
+        com.bliss.blisschat.ui.event.GarlandTop(show)
+    }
     if (g) {
         val cb = pstyle.chatBg
         if (cb != null) Box(Modifier.fillMaxSize().glassWallpaper().background(Color(cb))) else com.bliss.blisschat.ui.components.ChatBackground()
@@ -392,7 +400,7 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
             Surface(shape = SegEnd, color = seg, shadowElevation = sh, modifier = Modifier.weight(1f).height(68.dp).glassBar(SegEnd, seg0, 6.dp)) {
                 Row(Modifier.padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).bounceClick(enabled = chat != null, onClick = openHeader), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar((if (other != null) other.avatarUrl else chat?.avatarUrl).orEmpty(), title.ifBlank { "?" }, size = 52.dp)
+                        Avatar((if (other != null) other.avatarUrl else chat?.avatarUrl).orEmpty(), title.ifBlank { "?" }, size = 52.dp, frame = other?.frameOn == true)
                         Spacer(Modifier.width(10.dp))
                         Column {
                             NameWithBadges(
@@ -603,7 +611,7 @@ fun ChatScreen(container: AppContainer, chatId: String, onBack: () -> Unit, onOp
                                         Modifier.fillMaxWidth().clickable { draft = draft.substring(0, atIdx) + "@" + usr.username + " " }.padding(horizontal = 14.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Avatar(usr.avatarUrl, usr.title, size = 36.dp)
+                                        Avatar(usr.avatarUrl, usr.title, size = 36.dp, frame = usr.frameOn)
                                         Spacer(Modifier.width(12.dp))
                                         Column { Text(usr.title, style = MaterialTheme.typography.titleSmall); Text("@" + usr.username, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     }
@@ -926,7 +934,7 @@ private fun MessageBubble(
         if (!mine) {
             // the avatar sits next to the LAST bubble of a run; the others keep the space free
             if (last) Box(Modifier.padding(end = 8.dp).bounceClick(enabled = sender != null) { sender?.let(onSender) }) {
-                Avatar(sender?.avatarUrl.orEmpty(), sender?.title ?: "?", size = 38.dp)
+                Avatar(sender?.avatarUrl.orEmpty(), sender?.title ?: "?", size = 38.dp, frame = sender?.frameOn == true)
             } else Spacer(Modifier.width(46.dp))
         }
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 300.dp)) {
@@ -959,12 +967,16 @@ private fun BubbleSurface(
     val msg = u.message
     val sticker = !msg.deleted && !u.failed && u.content?.kind == Content.KIND_STICKER
     val custom = if (mine) ps.mine else ps.other
-    val bg = when { sticker -> Color.Transparent; custom != null -> Color(custom); mine -> scheme.primary; else -> scheme.surfaceContainerHighest }
+    val snowy = sender?.bubbleOn == true && !sticker && !msg.deleted
+    val bg = when { sticker -> Color.Transparent; snowy -> Color(0xFFE6F4FF); custom != null -> Color(custom); mine -> scheme.primary; else -> scheme.surfaceContainerHighest }
         .let { if (sticker || ps.bubbleAlpha >= 1f) it else it.copy(alpha = it.alpha * ps.bubbleAlpha) }
-    val glassEdge = if (ps.glass && ps.glassBorder && !sticker) androidx.compose.foundation.BorderStroke(
+    val glassEdge = if (snowy) androidx.compose.foundation.BorderStroke(
+        2.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFE53946), Color.White, Color(0xFFE53946), Color.White, Color(0xFFE53946)))
+    ) else if (ps.glass && ps.glassBorder && !sticker) androidx.compose.foundation.BorderStroke(
         1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.3f)))
     ) else null
     val fg = when {
+        snowy -> Color(0xFF12324A)
         custom != null && !sticker -> if (Color(custom).luminance() > 0.5f) Color.Black else Color.White
         mine -> scheme.onPrimary
         else -> scheme.onSurface
@@ -975,7 +987,7 @@ private fun BubbleSurface(
     val body = scaled(MaterialTheme.typography.bodyLarge, settings.textScale)
     val actions = LocalChatActions.current
 
-    Surface(shape = shape, color = bg, contentColor = fg, border = glassEdge, modifier = modifier) {
+    Surface(shape = shape, color = bg, contentColor = fg, border = glassEdge, modifier = if (snowy) modifier.snowyBubble() else modifier) {
         val media = !msg.deleted && !u.failed && (u.content?.kind == Content.KIND_IMAGE || u.content?.kind == Content.KIND_VIDEO)
         Column(Modifier.padding(horizontal = if (sticker) 4.dp else if (media) 6.dp else 14.dp, vertical = if (sticker) 2.dp else if (media) 6.dp else 8.dp)) {
             if (!sticker && first) {
@@ -1341,7 +1353,7 @@ private fun GroupInfoSheet(
                 val rank = if (isGroup) chat.rankFor(stat) else null
                 val own = if (isGroup && chat.selfTags) stat?.selfTag?.takeIf { it.isNotBlank() } else null
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).bounceClick { onOpenProfile(uid) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(u?.avatarUrl.orEmpty(), u?.title ?: "?", size = 44.dp)
+                    Avatar(u?.avatarUrl.orEmpty(), u?.title ?: "?", size = 44.dp, frame = u?.frameOn == true)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         NameWithBadges(u?.title ?: "…", u?.verified == true, u?.support == true, nick = u?.nickColor.orEmpty(), maker = u?.videoMaker == true)

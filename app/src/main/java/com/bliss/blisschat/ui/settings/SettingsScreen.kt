@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Add
@@ -74,6 +75,7 @@ private fun settingsItems(user: UserProfile?): List<SettingsItem> = buildList {
     add(SettingsItem("дополнения", "settings/plugins", Icons.Filled.Extension, "Плагины", "Настройки плагинов, каталог, свой код", 2, "тема код стиль скрипт javascript"))
     add(SettingsItem("дополнения", "stickers", Icons.Filled.SentimentSatisfied, "Стикеры", "Свои наборы стикеров", 0, "эмодзи паки"))
     add(SettingsItem("дополнения", "settings/bots", Icons.Filled.SmartToy, "Мои ИИ", "Ваши ИИ: ключ, имя, характер", 1, "ии gemini ключ нейросеть"))
+    add(SettingsItem("основное", "event", Icons.Filled.CardGiftcard, "Ивент", "Новогодний кейс, снегопад, гирлянда", 1, "новый год кейс снег гирлянда рамка зима подарок"))
     add(SettingsItem("основное", "shop", Icons.Filled.Palette, "Блисс коины и магазин", "Цвет ника, свой баннер, премиум", 2, "коины монеты магазин ник баннер премиум видодел"))
     add(SettingsItem("дополнения", "settings/diag", Icons.Filled.Shield, "Диагностика", "Проверка связи с сервером", 0, "ошибка нет доступа не работает проверка связь"))
     add(SettingsItem("дополнения", "settings/guide", Icons.Filled.MenuBook, "Руководство", "Как делать ботов и плагины", 0, "бот плагин botkeep инструкция помощь api"))

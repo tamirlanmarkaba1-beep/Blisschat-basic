@@ -94,6 +94,11 @@ fun ChannelProfileScreen(container: AppContainer, chatId: String, onBack: () -> 
         val owner = chat?.ownerId ?: return@LaunchedEffect
         banner = container.shorts.channelBanner(owner, chatId)
     }
+    var garland by remember { mutableStateOf(false) }
+    LaunchedEffect(chat?.ownerId, chatId) {
+        val owner = chat?.ownerId ?: return@LaunchedEffect
+        runCatching { container.repo.observeUser(owner).collect { u -> garland = u != null && u.garlandTarget == chatId && u.ev("ev_garland") } }
+    }
     LaunchedEffect(me?.uid, chat?.id) {
         val uid = me?.uid ?: return@LaunchedEffect
         following = chatId in container.shorts.loadFollowing(uid) || uid in chat?.members.orEmpty()
@@ -105,6 +110,7 @@ fun ChannelProfileScreen(container: AppContainer, chatId: String, onBack: () -> 
     val likes = clips.sumOf { it.likes }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        com.bliss.blisschat.ui.event.GarlandTop(garland)
         LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth()) {

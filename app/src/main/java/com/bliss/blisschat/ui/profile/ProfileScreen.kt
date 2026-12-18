@@ -97,6 +97,7 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
     val user = s.user
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        com.bliss.blisschat.ui.event.GarlandTop(user?.garlandOnAccount == true)
         if (com.bliss.blisschat.BuildConfig.GLASS) com.bliss.blisschat.ui.components.BlissBackdrop(2)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // Banner with wavy blobs
@@ -113,7 +114,7 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
                     IconButton(onClick = onBack, Modifier.statusBarsPadding().padding(8.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                 }
                 Box(Modifier.align(Alignment.BottomCenter).offset(y = 75.dp)) {
-                    Avatar(user?.avatarUrl.orEmpty(), user?.title ?: "?", size = 150.dp)
+                    Avatar(user?.avatarUrl.orEmpty(), user?.title ?: "?", size = 150.dp, frame = user?.frameOn == true)
                 }
             }
             Spacer(Modifier.height(86.dp))

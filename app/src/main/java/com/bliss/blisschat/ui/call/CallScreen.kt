@@ -87,7 +87,7 @@ fun CallScreen(container: AppContainer) {
             Spacer(Modifier.height(24.dp))
             if (!showVideo || ui.remoteTrack == null) {
                 Spacer(Modifier.height(48.dp))
-                Avatar(peer?.avatarUrl.orEmpty(), peer?.title ?: "?", 150.dp)
+                Avatar(peer?.avatarUrl.orEmpty(), peer?.title ?: "?", 150.dp, frame = peer?.frameOn == true)
             }
             Spacer(Modifier.height(18.dp))
             Text(peer?.title ?: "", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)

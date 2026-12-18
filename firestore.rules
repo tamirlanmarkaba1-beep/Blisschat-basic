@@ -28,6 +28,17 @@ service cloud.firestore {
         'premium': 50000
       }.get(item, 0);
     }
+    // New Year event: the drop is derived from the server time of the roll (microseconds), identical to data/event/EventRepository.kt
+    function dropOf(ts) {
+      return ts.nanos() % 1000000 < 450000 ? 'ev_snow'
+        : ts.nanos() % 1000000 < 750000 ? 'ev_garland'
+        : ts.nanos() % 1000000 < 930000 ? 'ev_frame'
+        : ts.nanos() % 1000000 < 980000 ? 'ev_theme' : 'ev_bubble';
+    }
+    // coins returned when the same item drops again
+    function refund(item) {
+      return { 'ev_snow': 100, 'ev_garland': 250, 'ev_frame': 500, 'ev_theme': 2500, 'ev_bubble': 6000 }.get(item, 0);
+    }
     function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     /* ------------------------------------------------------------- users */
@@ -38,7 +49,7 @@ service cloud.firestore {
         && request.resource.data.get('moderator', false) == false
         // nobody starts with coins or shop items
         && request.resource.data.get('coins', 0) == 0 && request.resource.data.get('owned', []) == []
-        && request.resource.data.get('nickColor', '') == ''
+        && request.resource.data.get('nickColor', '') == '' && request.resource.data.get('cases', 0) == 0
         // usernames ending in _bot belong to bots (flag bot = true), and only to them
         && (request.resource.data.get('bot', false) == true) == request.resource.data.username.matches('.*_bot')
         // usernames ending in _ai belong to AI accounts (flag ai = true), and only to them
@@ -47,7 +58,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
       allow update: if (me() == uid && changed(['displayName', 'bio', 'avatarUrl', 'lastSeen', 'publicKey', 'kid', 'fcmTokens']))
-        || (isAdmin() && changed(['verified', 'support', 'moderator', 'coins', 'owned', 'nickColor', 'bannerUrl', 'bannerType', 'bannerThumb', 'lastBuy']))
+        || (isAdmin() && changed(['verified', 'support', 'moderator', 'coins', 'owned', 'nickColor', 'bannerUrl', 'bannerType', 'bannerThumb', 'lastBuy', 'cases']))
         // buying in the shop: exactly one new item, paid in full from the balance
         || (me() == uid && changed(['coins', 'owned', 'lastBuy'])
             && request.resource.data.lastBuy is string
@@ -56,6 +67,29 @@ service cloud.firestore {
             && request.resource.data.owned == resource.data.get('owned', []).concat([request.resource.data.lastBuy])
             && request.resource.data.coins == resource.data.get('coins', 0) - price(request.resource.data.lastBuy)
             && request.resource.data.coins >= 0)
+        // New Year case, step 1: spend one case, the roll time is the server time (the result cannot be chosen)
+        || (me() == uid && changed(['cases', 'pendingRoll', 'rollAt'])
+            && resource.data.get('cases', 0) > 0
+            && request.resource.data.cases == resource.data.get('cases', 0) - 1
+            && resource.data.get('pendingRoll', false) == false
+            && request.resource.data.pendingRoll == true
+            && request.resource.data.rollAt == request.time)
+        // New Year case, step 2: take exactly the item that the roll time gives (or coins back for a duplicate)
+        || (me() == uid && changed(['pendingRoll', 'owned', 'coins', 'lastDrop'])
+            && resource.data.get('pendingRoll', false) == true
+            && request.resource.data.pendingRoll == false
+            && request.resource.data.lastDrop == dropOf(resource.data.rollAt)
+            && ((!(request.resource.data.lastDrop in resource.data.get('owned', []))
+                  && request.resource.data.owned == resource.data.get('owned', []).concat([request.resource.data.lastDrop])
+                  && request.resource.data.get('coins', 0) == resource.data.get('coins', 0))
+                || (request.resource.data.lastDrop in resource.data.get('owned', [])
+                  && request.resource.data.get('owned', []) == resource.data.get('owned', [])
+                  && request.resource.data.get('coins', 0) == resource.data.get('coins', 0) + refund(request.resource.data.lastDrop))))
+        // wearing event items (visible to everybody): only what you own
+        || (me() == uid && changed(['evFrame', 'garlandTarget', 'evBubble'])
+            && (request.resource.data.get('evFrame', false) == false || 'ev_frame' in resource.data.get('owned', []))
+            && (request.resource.data.get('evBubble', false) == false || 'ev_bubble' in resource.data.get('owned', []))
+            && (request.resource.data.get('garlandTarget', '') == '' || 'ev_garland' in resource.data.get('owned', [])))
         // putting on a nickname style you own
         || (me() == uid && changed(['nickColor'])
             && (request.resource.data.get('nickColor', '') == '' || request.resource.data.get('nickColor', '') in resource.data.get('owned', [])))
@@ -223,33 +257,51 @@ service cloud.firestore {
       }
 
       match /messages/{msgId} {
+        // LEGACY check (needs get() inside the rules; kept for messages written before the "members" field existed)
         function chat() { return doc('chats/' + chatId).data; }
-        // posts of public channels are readable by everybody (channel feed); everything else only by members
+        // Every new message carries the members of the chat at the time it was sent ("members") and, in public channels,
+        // pub == true. The rules below need NO lookup of other documents, so they keep working when get() does not.
+        function acl() { return resource.data.get('members', []); }
+
+        allow read: if signedIn() && me() in acl();
+        allow read: if signedIn() && resource.data.get('pub', false) == true;
+        // old messages (no "members" field)
         allow read: if signedIn() && me() in chat().members;
-        // (a separate rule, so that it can never break the member rule above)
         allow read: if signedIn() && chat().type == 'CHANNEL' && chat().get('username', '') != '';
+
+        allow create: if signedIn() && request.resource.data.senderId == me() && request.resource.data.deleted == false
+          && me() in request.resource.data.members && request.resource.data.members.size() <= 2000;
+
+        // older app versions (no "members" in the message)
         allow create: if signedIn() && me() in chat().members
           && request.resource.data.senderId == me() && request.resource.data.deleted == false
-          // in a channel only the owner publishes
           && (chat().type != 'CHANNEL' || chat().ownerId == me());
+
+        allow update: if signedIn() && me() in acl()
+          && (changed(['readBy', 'reactions'])
+              || (resource.data.senderId == me() && request.resource.data.deleted == true && changed(['deleted', 'ct', 'a', 'b', 'reactions'])));
+        // old messages
         allow update: if signedIn() && me() in chat().members
           && (changed(['readBy', 'reactions'])
               || (resource.data.senderId == me() && request.resource.data.deleted == true && changed(['deleted', 'ct', 'a', 'b', 'reactions'])));
-        allow delete: if signedIn() && (chat().ownerId == me() || isAdmin());
+
+        allow delete: if signedIn() && (isAdmin() || (me() in acl() && resource.data.senderId == me()));
+        allow delete: if signedIn() && chat().ownerId == me();
       }
     }
 
     /* -------------------------------------------------------------- media */
     // Encrypted photos / stickers (ciphertext only). Visible to the members of the chat they belong to.
     match /media/{id} {
+      // new files carry the members of the chat ("members"); the old checks need get() and are kept for old files
+      allow read: if signedIn() && me() in resource.data.get('members', []);
       allow read: if signedIn() && me() in doc('chats/' + resource.data.chatId).data.members;
       allow read: if signedIn() && doc('chats/' + resource.data.chatId).data.type == 'CHANNEL'
         && doc('chats/' + resource.data.chatId).data.get('username', '') != '';
-      allow create: if signedIn() && request.resource.data.by == me()
-        && me() in doc('chats/' + request.resource.data.chatId).data.members;
+      allow create: if signedIn() && request.resource.data.by == me() && me() in request.resource.data.members;
       allow update: if false;
-      allow delete: if signedIn() && (resource.data.by == me()
-        || doc('chats/' + resource.data.chatId).data.ownerId == me() || isAdmin());
+      allow delete: if signedIn() && (resource.data.by == me() || isAdmin());
+      allow delete: if signedIn() && doc('chats/' + resource.data.chatId).data.ownerId == me();
     }
 
     /* ------------------------------------------------------------ plugins */

@@ -43,8 +43,19 @@ data class UserProfile(
     /** Own profile banner bought in the shop: a photo or a video of at most 10 seconds ("image" / "video"). */
     val bannerUrl: String = "",
     val bannerType: String = "",
-    val bannerThumb: String = ""
+    val bannerThumb: String = "",
+    /** New Year event: unopened cases, a roll waiting to be taken, equipped items visible to everybody. */
+    val cases: Long = 0L,
+    val pendingRoll: Boolean = false,
+    val rollNanos: Long = 0L,
+    val evFrame: Boolean = false,
+    val garlandTarget: String = "",
+    val evBubble: Boolean = false
 ) {
+    fun ev(id: String) = id in owned
+    val frameOn: Boolean get() = evFrame && ev("ev_frame")
+    val bubbleOn: Boolean get() = evBubble && ev("ev_bubble")
+    val garlandOnAccount: Boolean get() = garlandTarget == "account" && ev("ev_garland")
     /** The "video maker" badge shown next to the nickname (bought with the Premium item). */
     val videoMaker: Boolean get() = "premium" in owned
     val isBot: Boolean get() = bot || username.endsWith("_bot", ignoreCase = true)
@@ -109,7 +120,9 @@ data class Message(
     val ts: Long = 0L,
     val readBy: List<String> = emptyList(),
     val reactions: Map<String, String> = emptyMap(),
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    /** false for messages written before the "members" field existed (they can only be changed while rules get() works). */
+    val acl: Boolean = true
 )
 
 data class InlineButton(val text: String, val callbackData: String = "", val url: String = "") {
@@ -242,7 +255,13 @@ fun DocumentSnapshot.toUserProfile(): UserProfile? {
         nickColor = getString("nickColor").orEmpty(),
         bannerUrl = getString("bannerUrl").orEmpty(),
         bannerType = getString("bannerType").orEmpty(),
-        bannerThumb = getString("bannerThumb").orEmpty()
+        bannerThumb = getString("bannerThumb").orEmpty(),
+        cases = getLong("cases") ?: 0L,
+        pendingRoll = getBoolean("pendingRoll") ?: false,
+        rollNanos = getTimestamp("rollAt")?.nanoseconds?.toLong() ?: -1L,
+        evFrame = getBoolean("evFrame") ?: false,
+        garlandTarget = getString("garlandTarget").orEmpty(),
+        evBubble = getBoolean("evBubble") ?: false
     )
 }
 
@@ -294,6 +313,7 @@ fun DocumentSnapshot.toMessage(chatId: String): Message? {
         ts = getLong("ts") ?: 0L,
         readBy = (get("readBy") as? List<String>).orEmpty(),
         reactions = (get("reactions") as? Map<String, String>).orEmpty(),
-        deleted = getBoolean("deleted") ?: false
+        deleted = getBoolean("deleted") ?: false,
+        acl = get("members") is List<*>
     )
 }

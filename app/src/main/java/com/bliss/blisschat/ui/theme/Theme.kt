@@ -199,7 +199,39 @@ fun GlassBackdrop(blobs: List<Color>, base: Color, modifier: Modifier = Modifier
 }
 
 @Composable
-fun BlissTheme(darkTheme: Boolean, hue: Float, dynamic: Boolean = false, plugin: PluginStyle = PluginStyle(), content: @Composable () -> Unit) {
+/** New Year event theme: icy blues with a warm red accent. */
+fun winterScheme(dark: Boolean): ColorScheme = if (dark) darkColorScheme(
+    primary = Color(0xFF9AD7FF), onPrimary = Color(0xFF00324A),
+    primaryContainer = Color(0xFF0F3B57), onPrimaryContainer = Color(0xFFD3EDFF),
+    inversePrimary = Color(0xFF1F6A93),
+    secondary = Color(0xFFB7CFE0), onSecondary = Color(0xFF223441),
+    secondaryContainer = Color(0xFF1B2F3F), onSecondaryContainer = Color(0xFFDCEBF7),
+    tertiary = Color(0xFFFF8A8F), onTertiary = Color(0xFF560F18),
+    tertiaryContainer = Color(0xFF5E1A22), onTertiaryContainer = Color(0xFFFFDADB),
+    background = Color(0xFF07131C), onBackground = Color(0xFFE3F1FB),
+    surface = Color(0xFF0B1A25), onSurface = Color(0xFFE3F1FB),
+    surfaceVariant = Color(0xFF223442), onSurfaceVariant = Color(0xFFB9CCDA),
+    surfaceContainerLowest = Color(0xFF050E15), surfaceContainerLow = Color(0xFF0D1D29),
+    surfaceContainer = Color(0xFF112331), surfaceContainerHigh = Color(0xFF172C3B), surfaceContainerHighest = Color(0xFF1E3546),
+    outline = Color(0xFF6F8798), outlineVariant = Color(0xFF2C4252)
+) else lightColorScheme(
+    primary = Color(0xFF1F6A93), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFCDE9FF), onPrimaryContainer = Color(0xFF001E30),
+    inversePrimary = Color(0xFF9AD7FF),
+    secondary = Color(0xFF4F6678), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD7EAF8), onSecondaryContainer = Color(0xFF0B1E2B),
+    tertiary = Color(0xFFC2323D), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFDADB), onTertiaryContainer = Color(0xFF410008),
+    background = Color(0xFFF1F8FD), onBackground = Color(0xFF0B1E2B),
+    surface = Color(0xFFF6FBFF), onSurface = Color(0xFF0B1E2B),
+    surfaceVariant = Color(0xFFDCE8F1), onSurfaceVariant = Color(0xFF3F5362),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFEDF5FB),
+    surfaceContainer = Color(0xFFE6F0F8), surfaceContainerHigh = Color(0xFFDFEBF4), surfaceContainerHighest = Color(0xFFD7E5F0),
+    outline = Color(0xFF6B8394), outlineVariant = Color(0xFFC3D4E0)
+)
+
+@Composable
+fun BlissTheme(darkTheme: Boolean, hue: Float, dynamic: Boolean = false, plugin: PluginStyle = PluginStyle(), winter: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -213,7 +245,8 @@ fun BlissTheme(darkTheme: Boolean, hue: Float, dynamic: Boolean = false, plugin:
     val typography = remember { blissTypography(NunitoFamily.load(context)) }
     val scheme = withPlugin(
         animated(
-            if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (winter) winterScheme(darkTheme)
+            else if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             } else schemeFor(hue, darkTheme)
         ), plugin
