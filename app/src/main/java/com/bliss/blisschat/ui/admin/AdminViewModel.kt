@@ -27,6 +27,7 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
     val status: StateFlow<String?> = _status.asStateFlow()
 
     fun clearStatus() { _status.value = null }
+    fun say(text: String) { _status.value = text }
 
     fun find(username: String) {
         viewModelScope.launch {

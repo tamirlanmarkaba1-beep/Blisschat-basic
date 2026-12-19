@@ -58,7 +58,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
       allow update: if (me() == uid && changed(['displayName', 'bio', 'avatarUrl', 'lastSeen', 'publicKey', 'kid', 'fcmTokens']))
-        || (isAdmin() && changed(['verified', 'support', 'moderator', 'coins', 'owned', 'nickColor', 'bannerUrl', 'bannerType', 'bannerThumb', 'lastBuy', 'cases']))
+        || (isAdmin() && changed(['verified', 'support', 'moderator', 'coins', 'owned', 'nickColor', 'bannerUrl', 'bannerType', 'bannerThumb', 'lastBuy', 'cases', 'pendingRoll', 'lastDrop']))
         // buying in the shop: exactly one new item, paid in full from the balance
         || (me() == uid && changed(['coins', 'owned', 'lastBuy'])
             && request.resource.data.lastBuy is string
@@ -365,6 +365,39 @@ service cloud.firestore {
 
     /* ------------------------------------------------------ short videos (feed) */
     // videos/{id}: links to the files in Supabase + counters; likes/{uid} and comments/{id} below it. No get() calls here.
+    // ---- New Year event mini-games (no get() inside: they must work in this project) ----
+    match /scores/{uid} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || (me() == uid && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'username', 'avatar', 'points', 'wordlyDay'])
+        && request.resource.data.points >= 0 && request.resource.data.points <= 10);
+      allow update: if isAdmin() || (me() == uid && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'username', 'avatar', 'points', 'wordlyDay'])
+        && request.resource.data.points >= resource.data.points && request.resource.data.points - resource.data.points <= 10);
+      allow delete: if isAdmin();
+    }
+    match /paint/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /paintRounds/{rid}/drawings/{uid} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || (me() == uid && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'username', 'avatar', 'strokes', 'ts'])
+        && request.resource.data.strokes.size() < 900000);
+      allow update: if isAdmin() || (me() == uid && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'username', 'avatar', 'strokes', 'ts', 'stars'])
+        && request.resource.data.get('stars', 0) == resource.data.get('stars', 0)
+        && request.resource.data.strokes.size() < 900000);
+      allow delete: if isAdmin();
+    }
+    match /paintRounds/{rid}/reactions/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me()
+        && request.resource.data.keys().hasOnly(['uid', 'to', 'emoji', 'ts']) && request.resource.data.emoji.size() <= 12;
+      allow delete: if isAdmin();
+    }
+
     match /videos/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.authorId == me()

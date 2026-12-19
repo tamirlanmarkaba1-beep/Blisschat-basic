@@ -77,6 +77,8 @@ class AppContainer(context: Context) {
     val ai = com.bliss.blisschat.data.ai.AiEngine(context.applicationContext)
     val economy = com.bliss.blisschat.data.economy.EconomyRepository()
     val event = com.bliss.blisschat.data.event.EventRepository()
+    val scores = com.bliss.blisschat.data.event.ScoreRepository()
+    val paint = com.bliss.blisschat.data.event.PaintRepository(scores)
     val shorts = com.bliss.blisschat.data.video.ShortsRepository(context.applicationContext, economy)
     val systemBot = SystemBot(context.applicationContext)
     val stickers = StickerStore(context.applicationContext)

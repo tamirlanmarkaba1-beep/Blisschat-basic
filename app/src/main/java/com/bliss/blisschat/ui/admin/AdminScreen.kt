@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bliss.blisschat.AppContainer
+import kotlinx.coroutines.launch
 import com.bliss.blisschat.data.Chat
 import com.bliss.blisschat.ui.components.Avatar
 import com.bliss.blisschat.ui.components.BlissBackdrop
@@ -112,6 +113,44 @@ fun AdminScreen(container: AppContainer, onBack: () -> Unit) {
                         dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Отмена") } }
                     )
                     status?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            item {
+                Card {
+                    Text("🎛 Подкрутка шансов кейса", style = MaterialTheme.typography.titleMedium)
+                    Text("Работает только когда кейс открываете вы. У остальных шансы честные: 45 / 30 / 18 / 5 / 2 %.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val saved by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+                    val names = listOf("Снегопад", "Гирлянда", "Рамка", "Зимняя тема", "Премиум пузырь")
+                    val w = remember { androidx.compose.runtime.mutableStateListOf(45f, 30f, 18f, 5f, 2f) }
+                    var loadedRig by remember { mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(saved?.evRig) {
+                        val parts = saved?.evRig.orEmpty().split(',').mapNotNull { it.trim().toFloatOrNull() }
+                        if (!loadedRig && saved != null) {
+                            if (parts.size == 5) parts.forEachIndexed { i, v -> w[i] = v.coerceIn(0f, 100f) }
+                            loadedRig = true
+                        }
+                    }
+                    val sum = w.sum()
+                    names.forEachIndexed { i, name ->
+                        val pct = if (sum > 0f) w[i] / sum * 100f else 0f
+                        Text("$name: ${"%.0f".format(pct)}%", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge)
+                        androidx.compose.material3.Slider(w[i], { w[i] = it.coerceIn(0f, 100f) }, valueRange = 0f..100f)
+                    }
+                    val scopeRig = androidx.compose.runtime.rememberCoroutineScope()
+                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Button(enabled = sum > 0f, onClick = {
+                            scopeRig.launch { container.settings.setEvRig(w.joinToString(",") { it.toInt().toString() }) }
+                            vm.say("Подкрутка сохранена")
+                        }) { Text("Сохранить") }
+                        androidx.compose.material3.FilledTonalButton(onClick = {
+                            w[0] = 45f; w[1] = 30f; w[2] = 18f; w[3] = 5f; w[4] = 2f
+                            scopeRig.launch { container.settings.setEvRig("") }
+                            vm.say("Подкрутка выключена")
+                        }) { Text("Честные шансы") }
+                    }
+                    androidx.compose.material3.FilledTonalButton(onClick = {
+                        w[0] = 0f; w[1] = 0f; w[2] = 0f; w[3] = 0f; w[4] = 100f
+                    }, modifier = Modifier.padding(top = 6.dp)) { Text("Всегда пузырь") }
                 }
             }
             item { Text("Группы", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp)) }

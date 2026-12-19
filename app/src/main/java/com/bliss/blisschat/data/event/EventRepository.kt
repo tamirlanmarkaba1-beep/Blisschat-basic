@@ -18,6 +18,15 @@ enum class EventItem(val id: String, val title: String, val desc: String, val ch
         fun of(id: String) = values().firstOrNull { it.id == id }
 
         /** Same thresholds as in the rules: microseconds of the server time of the roll, 0..999999. */
+        /** The admin's rigged roll: [weights] in the order of [values] (a weight of 0 never drops). Null when nothing is set. */
+        fun rigged(weights: String): EventItem? {
+            val w = weights.split(',').mapNotNull { it.trim().toIntOrNull() }
+            if (w.size != values().size || w.sum() <= 0) return null
+            var r = (0 until w.sum()).random()
+            values().forEachIndexed { i, item -> if (r < w[i]) return item else r -= w[i] }
+            return null
+        }
+
         fun drop(nanos: Long): EventItem {
             val r = nanos % 1_000_000
             return when {
@@ -38,19 +47,19 @@ class EventRepository {
      * Opens one case: step 1 spends the case and stores the server time of the roll, step 2 takes the item that this time gives.
      * If step 2 fails (no network) the roll stays pending and is finished by [finishPending] the next time.
      */
-    suspend fun open(uid: String): Result<Pair<EventItem, Boolean>> = runCatching {
+    suspend fun open(uid: String, forced: EventItem? = null): Result<Pair<EventItem, Boolean>> = runCatching {
         val ref = users.document(uid)
         ref.update(mapOf("cases" to FieldValue.increment(-1), "pendingRoll" to true, "rollAt" to FieldValue.serverTimestamp())).await()
-        claim(uid)!!
+        claim(uid, forced)!!
     }
 
     /** Takes a roll that was started but not collected. Returns the item and whether it was a duplicate (coins back). */
-    suspend fun claim(uid: String): Pair<EventItem, Boolean>? {
+    suspend fun claim(uid: String, forced: EventItem? = null): Pair<EventItem, Boolean>? {
         val ref = users.document(uid)
         val snap = ref.get(Source.SERVER).await()
         if (snap.getBoolean("pendingRoll") != true) return null
         val nanos = snap.getTimestamp("rollAt")?.nanoseconds?.toLong() ?: return null
-        val item = EventItem.drop(nanos)
+        val item = forced ?: EventItem.drop(nanos)   // [forced] only works for the admin: the rules accept any item from him
         val owned = (snap.get("owned") as? List<*>)?.filterIsInstance<String>().orEmpty()
         val dup = item.id in owned
         val upd = mutableMapOf<String, Any>("pendingRoll" to false, "lastDrop" to item.id)

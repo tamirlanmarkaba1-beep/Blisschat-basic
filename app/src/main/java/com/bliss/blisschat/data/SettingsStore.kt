@@ -39,7 +39,9 @@ data class AppSettings(
     val glassQuality: String = "HIGH",
     /** New Year event: snowfall and winter theme switched on (only works while the item is owned). */
     val evSnow: Boolean = true,
-    val evWinter: Boolean = true
+    val evWinter: Boolean = true,
+    /** Admin only: rigged chances of the New Year case, "snow,garland,frame,theme,bubble" (weights); empty = the honest chances. */
+    val evRig: String = ""
 )
 
 class SettingsStore(private val context: Context) {
@@ -60,6 +62,7 @@ class SettingsStore(private val context: Context) {
         val GLASS = booleanPreferencesKey("glass_theme")
         val EV_SNOW = booleanPreferencesKey("ev_snow")
         val EV_WINTER = booleanPreferencesKey("ev_winter")
+        val EV_RIG = androidx.datastore.preferences.core.stringPreferencesKey("ev_rig")
         val GLASS_Q = androidx.datastore.preferences.core.stringPreferencesKey("glass_quality")
     }
 
@@ -80,7 +83,8 @@ class SettingsStore(private val context: Context) {
             glassTheme = p[Keys.GLASS] ?: com.bliss.blisschat.BuildConfig.GLASS,
             glassQuality = p[Keys.GLASS_Q] ?: "HIGH",
             evSnow = p[Keys.EV_SNOW] ?: true,
-            evWinter = p[Keys.EV_WINTER] ?: true
+            evWinter = p[Keys.EV_WINTER] ?: true,
+            evRig = p[Keys.EV_RIG] ?: ""
         )
     }
 
@@ -89,6 +93,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setHue(value: Float) = context.dataStore.edit { it[Keys.HUE] = if (value < 0f) -1f else value.coerceIn(0f, 360f) }
     suspend fun setDynamicColors(v: Boolean) = context.dataStore.edit { it[Keys.DYNAMIC] = v }
     suspend fun setEvSnow(v: Boolean) = context.dataStore.edit { it[Keys.EV_SNOW] = v }
+    suspend fun setEvRig(v: String) = context.dataStore.edit { it[Keys.EV_RIG] = v }
     suspend fun setEvWinter(v: Boolean) = context.dataStore.edit { it[Keys.EV_WINTER] = v }
     suspend fun setGlassTheme(v: Boolean) = context.dataStore.edit { it[Keys.GLASS] = v }
     suspend fun setGlassQuality(v: String) = context.dataStore.edit { it[Keys.GLASS_Q] = v }

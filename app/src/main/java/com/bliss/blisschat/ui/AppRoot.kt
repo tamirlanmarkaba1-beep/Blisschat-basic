@@ -205,7 +205,10 @@ private fun MainNav(container: AppContainer) {
                 val id = e.arguments?.getString("id").orEmpty()
                 com.bliss.blisschat.ui.feed.ChannelProfileScreen(container, id, onBack = { nav.popBackStack() }, onOpenChat = { nav.navigate("chat/$id") }, onOpenShop = { nav.navigate("shop") })
             }
-            composable("event") { com.bliss.blisschat.ui.event.EventScreen(container) { nav.popBackStack() } }
+            composable("event") { com.bliss.blisschat.ui.event.EventScreen(container, onBack = { nav.popBackStack() }, onGames = { nav.navigate("event/games") }) }
+            composable("event/games") { com.bliss.blisschat.ui.event.GamesScreen(container, onBack = { nav.popBackStack() }, onWordly = { nav.navigate("event/wordly") }, onPaint = { nav.navigate("event/paint") }) }
+            composable("event/wordly") { com.bliss.blisschat.ui.event.WordlyScreen(container) { nav.popBackStack() } }
+            composable("event/paint") { com.bliss.blisschat.ui.event.PaintScreen(container) { nav.popBackStack() } }
             composable("shop") { com.bliss.blisschat.ui.shop.ShopScreen(container) { nav.popBackStack() } }
             composable("settings/diag") { com.bliss.blisschat.ui.settings.DiagnosticsPage(container) { nav.popBackStack() } }
             composable("settings/bots") { BotsPage(container) { nav.popBackStack() } }

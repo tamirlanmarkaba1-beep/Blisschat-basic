@@ -10,6 +10,16 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,7 +86,7 @@ private data class Reveal(val item: EventItem, val duplicate: Boolean)
 
 /** Settings → Ивент: the New Year case, what has dropped and what is worn. */
 @Composable
-fun EventScreen(container: AppContainer, onBack: () -> Unit) {
+fun EventScreen(container: AppContainer, onBack: () -> Unit, onGames: () -> Unit) {
     val session by container.session.collectAsState()
     val me = (session as? Session.Ready)?.user
     val settings by container.settings.settings.collectAsState(initial = null)
@@ -85,6 +95,7 @@ fun EventScreen(container: AppContainer, onBack: () -> Unit) {
     var reveal by remember { mutableStateOf<Reveal?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var channels by remember { mutableStateOf<List<Chat>>(emptyList()) }
+    var showHelp by remember { mutableStateOf(false) }
 
     LaunchedEffect(me?.uid) {
         val uid = me?.uid ?: return@LaunchedEffect
@@ -105,7 +116,9 @@ fun EventScreen(container: AppContainer, onBack: () -> Unit) {
         message = null; phase = 1
         scope.launch {
             val started = System.currentTimeMillis()
-            val res = if (m.pendingRoll) runCatching { container.event.claim(m.uid)!! } else container.event.open(m.uid)
+            // the admin's rigged chances (Admin panel → «Подкрутка»); everybody else gets the honest roll
+            val forced = if (m.isAdmin) EventItem.rigged(settings?.evRig.orEmpty()) else null
+            val res = if (m.pendingRoll) runCatching { container.event.claim(m.uid, forced)!! } else container.event.open(m.uid, forced)
             val wait = 2300 - (System.currentTimeMillis() - started)
             if (wait > 0) delay(wait)
             res.onSuccess { (item, dup) -> reveal = Reveal(item, dup); phase = 2 }
@@ -117,33 +130,71 @@ fun EventScreen(container: AppContainer, onBack: () -> Unit) {
         BlissBackdrop(2)
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
-                    Text("Ивент · Новый год", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                }
-            }
-            item {
-                val cases = me?.cases ?: 0L
-                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (cases > 0 || me?.pendingRoll == true) {
-                            Image(painterResource(R.drawable.ev_case), "Новогодний кейс", Modifier.fillMaxWidth(0.7f).clickable { open() }, contentScale = ContentScale.Fit)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Новогодний кейс × $cases", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Spacer(Modifier.height(10.dp))
-                            Button(onClick = { open() }, enabled = phase == 0) { Text(if (me?.pendingRoll == true) "Забрать выпавшее" else "Открыть кейс") }
-                        } else {
-                            Image(painterResource(R.drawable.ev_case), null, Modifier.fillMaxWidth(0.55f).alpha(0.5f), contentScale = ContentScale.Fit)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Кейсов нет", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Text("Кейс выдаёт администратор. Когда он появится, его можно будет открыть здесь.", style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                // pill header: back button, title with the subtitle, help
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, onClick = onBack, modifier = Modifier.height(64.dp).width(78.dp)) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    }
+                    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.weight(1f).height(64.dp)) {
+                        Row(Modifier.padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("эвенты", style = MaterialTheme.typography.titleLarge)
+                                Text("активный — новый год 2026-2027", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
+                            }
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f), onClick = { showHelp = true }, modifier = Modifier.size(40.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Text("?", color = MaterialTheme.colorScheme.secondaryContainer, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                            }
                         }
                     }
                 }
             }
+            item {
+                Box {
+                    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("новый год не за горами!", style = MaterialTheme.typography.titleLarge)
+                            Text("отпразднуйте новый год с новогодним ивентом! добавлены кейсы, которые дарят новогодние подарки для всех!", style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                    Image(painterResource(R.drawable.ev_candy), null, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(68.dp).rotate(-18f))
+                }
+            }
+            item {
+                val cases = me?.cases ?: 0L
+                val canOpen = (cases > 0 || me?.pendingRoll == true) && phase == 0
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("android new year case", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            Text("у вас $cases", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.6f))
+                        }
+                        Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
+                            // the prizes around the case, as on the sketch
+                            Image(painterResource(R.drawable.ev_frame), null, Modifier.align(Alignment.CenterStart).padding(start = 18.dp, bottom = 40.dp).size(74.dp).alpha(0.95f))
+                            Image(painterResource(R.drawable.ev_candy), null, Modifier.align(Alignment.TopCenter).padding(start = 8.dp).size(70.dp))
+                            Image(painterResource(R.drawable.ev_garland), null, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp, bottom = 30.dp).size(width = 150.dp, height = 70.dp), contentScale = ContentScale.Fit)
+                            Image(painterResource(R.drawable.ev_case), "Новогодний кейс", Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.52f).alpha(if (cases > 0 || me?.pendingRoll == true) 1f else 0.55f), contentScale = ContentScale.Fit)
+                        }
+                        SlideToOpen(
+                            enabled = canOpen,
+                            label = when { me?.pendingRoll == true -> "потяните, чтобы забрать выпавшее…"; cases > 0 -> "потяните для открытия…"; else -> "кейсов нет" }
+                        ) { open() }
+                    }
+                }
+            }
+            item {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, onClick = onGames, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("гонка за первое место", style = MaterialTheme.typography.titleLarge)
+                            Text("играйте в мини игры на очки!\nпервое место получит награды\nпосле окончания зимы", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(34.dp))
+                    }
+                }
+            }
             message?.let { m -> item { Text(m, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 8.dp)) } }
-            item { Text("Что может выпасть", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 6.dp)) }
+            item { Text("Предметы ивента", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 6.dp)) }
             EventItem.values().forEach { it0 ->
                 item(key = it0.id) { ItemCard(it0, me, settings, channels, container, scope) { message = it } }
             }
@@ -154,6 +205,19 @@ fun EventScreen(container: AppContainer, onBack: () -> Unit) {
                 )
             }
         }
+
+        if (showHelp) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showHelp = false }, shape = RoundedCornerShape(28.dp),
+            title = { Text("Как работает кейс") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Кейсы выдаёт администратор. Потяните ползунок, чтобы открыть кейс: выпадает один предмет.")
+                    EventItem.values().forEach { Text("• ${it.title}: ${it.chance}%") }
+                    Text("Если предмет уже есть, вы получите коины.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Понятно") } }
+        )
 
         // opening: the screen darkens, the case shakes in a yellow glow, then the item appears
         if (phase != 0) OpeningOverlay(phase, reveal) { phase = 0; reveal = null }
@@ -255,5 +319,43 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(checked, onChange)
+    }
+}
+
+
+/** The «потяните для открытия» slider: the thumb must be pulled to the right end. */
+@Composable
+private fun SlideToOpen(enabled: Boolean, label: String, onOpen: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val x = remember { androidx.compose.animation.core.Animatable(0f) }
+    var trackW by remember { mutableStateOf(0f) }
+    val thumb = 56.dp
+    val thumbPx = with(androidx.compose.ui.platform.LocalDensity.current) { thumb.toPx() }
+    val maxOff = (trackW - thumbPx).coerceAtLeast(1f)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        Modifier.fillMaxWidth().height(thumb).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+            .onSizeChanged { trackW = it.width.toFloat() }
+            .pointerInput(enabled, maxOff) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (x.value >= maxOff * 0.85f) { x.animateTo(maxOff, tween(120)); onOpen() }
+                            x.animateTo(0f, tween(300))
+                        }
+                    },
+                    onDragCancel = { scope.launch { x.animateTo(0f, tween(300)) } },
+                    onHorizontalDrag = { change, d -> change.consume(); scope.launch { x.snapTo((x.value + d).coerceIn(0f, maxOff)) } }
+                )
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(Modifier.fillMaxHeight().width(with(density) { (x.value + thumbPx).toDp() }).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary.copy(alpha = if (enabled) 0.85f else 0.3f)))
+        Text(label, Modifier.padding(start = thumb + 14.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.9f else 0.5f))
+        Box(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToInt(), 0) }.size(thumb).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Color(0xFF222222)) }
     }
 }
