@@ -118,10 +118,10 @@ fun AdminScreen(container: AppContainer, onBack: () -> Unit) {
             item {
                 Card {
                     Text("🎛 Подкрутка шансов кейса", style = MaterialTheme.typography.titleMedium)
-                    Text("Работает только когда кейс открываете вы. У остальных шансы честные: 45 / 30 / 18 / 5 / 2 %.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Работает только когда кейс открываете вы. У остальных шансы равные: по 20 %.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val saved by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
                     val names = listOf("Снегопад", "Гирлянда", "Рамка", "Зимняя тема", "Премиум пузырь")
-                    val w = remember { androidx.compose.runtime.mutableStateListOf(45f, 30f, 18f, 5f, 2f) }
+                    val w = remember { androidx.compose.runtime.mutableStateListOf(20f, 20f, 20f, 20f, 20f) }
                     var loadedRig by remember { mutableStateOf(false) }
                     androidx.compose.runtime.LaunchedEffect(saved?.evRig) {
                         val parts = saved?.evRig.orEmpty().split(',').mapNotNull { it.trim().toFloatOrNull() }
@@ -143,7 +143,7 @@ fun AdminScreen(container: AppContainer, onBack: () -> Unit) {
                             vm.say("Подкрутка сохранена")
                         }) { Text("Сохранить") }
                         androidx.compose.material3.FilledTonalButton(onClick = {
-                            w[0] = 45f; w[1] = 30f; w[2] = 18f; w[3] = 5f; w[4] = 2f
+                            w[0] = 20f; w[1] = 20f; w[2] = 20f; w[3] = 20f; w[4] = 20f
                             scopeRig.launch { container.settings.setEvRig("") }
                             vm.say("Подкрутка выключена")
                         }) { Text("Честные шансы") }

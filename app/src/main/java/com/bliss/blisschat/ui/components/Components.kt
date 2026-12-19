@@ -139,6 +139,7 @@ private val backdrops = listOf(
 @Composable
 fun BlissBackdrop(variant: Int = 0, modifier: Modifier = Modifier.fillMaxSize()) {
     val scheme = MaterialTheme.colorScheme
+    val winter = com.bliss.blisschat.ui.theme.LocalWinter.current
     val colors = listOf(scheme.primaryContainer, scheme.secondaryContainer, scheme.tertiaryContainer, scheme.surfaceContainerHighest)
     val trans = rememberInfiniteTransition(label = "backdrop-anim")
     val spin by trans.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(120_000, easing = LinearEasing), RepeatMode.Restart), label = "spin")
@@ -158,6 +159,27 @@ fun BlissBackdrop(variant: Int = 0, modifier: Modifier = Modifier.fillMaxSize())
             val oy = if (i % 2 == 0) floatY * size.height else -floatY * size.height
             val path = scallopPath((b.cx * size.width) + ox, (b.cy * size.height) + oy, r, r, b.lobes, b.depth, spin * b.spin)
             drawPath(path, colors[b.color % colors.size].copy(alpha = b.alpha * 1.3f))
+        }
+        if (winter) {
+            // frost at the top
+            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), 0f, size.height * 0.28f))
+            // snowdrifts at the bottom: a bluish back row and a white front row
+            val n = 9
+            for (row in 0..1) {
+                val base = size.height - (if (row == 0) 26.dp.toPx() else 6.dp.toPx())
+                val col = if (row == 0) Color(0xFFCFE6FF).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.92f)
+                for (i in 0..n) {
+                    val k = sin((i * 2.3f + row * 1.7f)).let { 0.6f + 0.4f * it * it }
+                    drawCircle(col, 34.dp.toPx() * k + 14.dp.toPx(), Offset(size.width * i / n + row * 18.dp.toPx(), base + 38.dp.toPx()))
+                }
+            }
+            // sparkles
+            for (i in 0 until 14) {
+                val sx = size.width * ((i * 0.37f + 0.11f) % 1f)
+                val sy = size.height * ((i * 0.53f + 0.07f) % 1f)
+                val tw = 0.5f + 0.5f * sin(spin * 40f + i)
+                drawCircle(Color.White.copy(alpha = 0.25f + 0.45f * tw), (1.2f + tw * 1.4f).dp.toPx(), Offset(sx, sy))
+            }
         }
     }
 }

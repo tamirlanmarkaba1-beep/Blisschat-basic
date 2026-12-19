@@ -230,6 +230,9 @@ fun winterScheme(dark: Boolean): ColorScheme = if (dark) darkColorScheme(
     outline = Color(0xFF6B8394), outlineVariant = Color(0xFFC3D4E0)
 )
 
+/** True while the winter (New Year) theme is on: the backdrops get snowdrifts and frost. */
+val LocalWinter = compositionLocalOf { false }
+
 @Composable
 fun BlissTheme(darkTheme: Boolean, hue: Float, dynamic: Boolean = false, plugin: PluginStyle = PluginStyle(), winter: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -251,7 +254,7 @@ fun BlissTheme(darkTheme: Boolean, hue: Float, dynamic: Boolean = false, plugin:
             } else schemeFor(hue, darkTheme)
         ), plugin
     )
-    CompositionLocalProvider(LocalPluginStyle provides plugin) {
+    CompositionLocalProvider(LocalPluginStyle provides plugin, LocalWinter provides winter) {
         Box(Modifier.fillMaxSize()) {
             // glass mode: the animated colour backdrop lives under everything; the translucent surfaces let it shine through
             if (plugin.glass) {

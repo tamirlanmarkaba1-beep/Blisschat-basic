@@ -411,16 +411,21 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 
     /** Deletes a group with all of its messages and keys (owner or Super Admin). */
     suspend fun deleteChat(chatId: String): Result<Unit> = runCatching {
-        val pubName = chats.document(chatId).get().await().getString("username").orEmpty()
+        val pubName = runCatching { chats.document(chatId).get().await().getString("username").orEmpty() }.getOrDefault("")
         runCatching { com.bliss.blisschat.data.supabase.SupabaseChat.purge(chatId) }
+        // Old Firestore leftovers (the messages live in Supabase now). The rules for them look up other documents,
+        // which may be refused, so this cleanup is best-effort and never stops the deletion of the chat itself.
         for (sub in listOf("messages", "keys", "stats")) {
-            val col = chats.document(chatId).collection(sub)
-            while (true) {
-                val page = col.limit(400).get().await()
-                if (page.isEmpty) break
-                val batch = db.batch()
-                page.documents.forEach { batch.delete(it.reference) }
-                batch.commit().await()
+            runCatching {
+                val col = chats.document(chatId).collection(sub)
+                var guard = 0
+                while (guard++ < 50) {
+                    val page = col.limit(400).get().await()
+                    if (page.isEmpty) break
+                    val batch = db.batch()
+                    page.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                }
             }
         }
         runCatching {

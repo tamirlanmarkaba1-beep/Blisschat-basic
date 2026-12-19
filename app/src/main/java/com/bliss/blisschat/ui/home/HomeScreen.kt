@@ -309,12 +309,12 @@ private fun GlobalResults(
         if (!busy && people.isEmpty() && chats.isEmpty()) item { Text("Ничего не найдено", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (people.isNotEmpty()) item { Text("Люди", Modifier.padding(start = 10.dp, top = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         items(people, key = { "u" + it.uid }) { u ->
-            GlobalRow(u.avatarUrl, u.title, "@" + u.username, u.verified, u.support) { onUser(u) }
+            Box(Modifier.animateItem()) { GlobalRow(u.avatarUrl, u.title, "@" + u.username, u.verified, u.support) { onUser(u) } }
         }
         if (chats.isNotEmpty()) item { Text("Группы и каналы", Modifier.padding(start = 10.dp, top = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         items(chats, key = { "c" + it.id }) { ch ->
             val sub = (if (ch.type == ChatType.CHANNEL) "канал" else "группа") + " · @" + ch.username + if (myId in ch.members) " · вы участник" else ""
-            GlobalRow(ch.avatarUrl, ch.name, sub, ch.verified, false) { onChat(ch) }
+            Box(Modifier.animateItem()) { GlobalRow(ch.avatarUrl, ch.name, sub, ch.verified, false) { onChat(ch) } }
         }
     }
 }

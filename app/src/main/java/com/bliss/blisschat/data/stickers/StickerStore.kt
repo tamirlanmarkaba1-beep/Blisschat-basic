@@ -32,8 +32,25 @@ class StickerStore(context: Context) {
             )
         }
 
+    /** Mirrors the packs into the account (see [StickerCloud]). */
+    @Volatile var cloud: StickerCloud? = null
+
     private fun refresh() {
         _packs.value = load()
+    }
+
+    fun reload() = refresh()
+
+    /** Used by [StickerCloud] to bring a pack back from the account. */
+    fun restorePack(id: String, name: String, ts: Long) {
+        val dir = File(root, id).apply { mkdirs() }
+        File(dir, "name.txt").writeText(name.ifBlank { "Набор" })
+        dir.setLastModified(ts)
+    }
+
+    fun restoreSticker(packId: String, fileName: String, bytes: ByteArray) {
+        val dir = File(root, packId).apply { mkdirs() }
+        File(dir, fileName).writeBytes(bytes)
     }
 
     fun createPack(name: String): StickerPack {
@@ -41,22 +58,27 @@ class StickerStore(context: Context) {
         val dir = File(root, id).apply { mkdirs() }
         File(dir, "name.txt").writeText(name.trim().take(30).ifBlank { "Мой набор" })
         refresh()
+        cloud?.savePack(id, _packs.value.first { it.id == id }.name)
         return _packs.value.first { it.id == id }
     }
 
     fun rename(packId: String, name: String) {
         File(File(root, packId), "name.txt").writeText(name.trim().take(30).ifBlank { "Мой набор" })
         refresh()
+        cloud?.savePack(packId, name.trim().take(30).ifBlank { "Мой набор" })
     }
 
     fun deletePack(packId: String) {
         File(root, packId).deleteRecursively()
         refresh()
+        cloud?.deletePack(packId)
     }
 
     fun removeSticker(file: File) {
+        val pack = file.parentFile?.name
         file.delete()
         refresh()
+        if (pack != null) cloud?.deleteSticker(pack, file.name)
     }
 
     suspend fun addFromUri(packId: String, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
@@ -115,7 +137,9 @@ class StickerStore(context: Context) {
         val dir = File(root, packId)
         require(dir.exists()) { "Набор не найден" }
         require(dir.listFiles { f -> f.extension == "png" }.orEmpty().size < 500) { "В наборе не больше 500 стикеров" }
-        File(dir, "${System.currentTimeMillis()}_${(Math.random() * 100000).toInt()}.png").writeBytes(bytes)
+        val f = File(dir, "${System.currentTimeMillis()}_${(Math.random() * 100000).toInt()}.png")
+        f.writeBytes(bytes)
         refresh()
+        cloud?.saveSticker(packId, f)
     }
 }

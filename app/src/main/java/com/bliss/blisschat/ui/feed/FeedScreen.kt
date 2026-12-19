@@ -80,8 +80,10 @@ import com.bliss.blisschat.data.ChatType
 import com.bliss.blisschat.data.video.Short
 import com.bliss.blisschat.data.video.ShortComment
 import com.bliss.blisschat.ui.components.Avatar
+import com.bliss.blisschat.ui.components.NameWithBadges
 import com.bliss.blisschat.ui.components.formatListTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -138,6 +140,10 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
         container.shorts.search(base, query)
     }
 
+    // authors of the shown videos: coloured nick, badges (the same as everywhere else in the app)
+    val authorIds = remember(all) { all.map { it.authorId }.filter { it.isNotBlank() }.toSet() }
+    val authors by remember(authorIds) { container.repo.observeUsers(authorIds).catch { emit(emptyMap()) } }.collectAsState(emptyMap())
+
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) pickedVideo = uri }
     val slidesPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) pickedSlides = uris }
 
@@ -182,10 +188,13 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
                     // author + caption
                     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.76f).navigationBarsPadding().padding(start = 16.dp, bottom = 42.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                (if (s.channelId.isNotBlank()) "" else "@") + s.shownName, color = Color.White, style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                                    .clickable { if (s.channelId.isNotBlank()) onOpenChannel(s.channelId) else onOpenProfile(s.authorId) }
+                            val au = authors[s.authorId]
+                            NameWithBadges(
+                                (if (s.channelId.isNotBlank()) "" else "@") + s.shownName, au?.verified == true, au?.support == true,
+                                modifier = Modifier.weight(1f, fill = false)
+                                    .clickable { if (s.channelId.isNotBlank()) onOpenChannel(s.channelId) else onOpenProfile(s.authorId) },
+                                style = MaterialTheme.typography.titleMedium, color = Color.White,
+                                nick = au?.nickColor.orEmpty(), maker = au?.videoMaker == true
                             )
                             if (me != null && s.ownerKey != me.uid) {
                                 val on = s.ownerKey in following || s.authorId in following
@@ -366,6 +375,7 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
         var replying by remember(s.id) { mutableStateOf<ShortComment?>(null) }
         LaunchedEffect(s.id) { runCatching { container.shorts.comments(s.id) }.onSuccess { list.clear(); list.addAll(it) }; busy = false }
         // top-level comments newest first, each followed by the answers to it (oldest first)
+        val commenters by remember(list.size) { container.repo.observeUsers(list.map { it.authorId }.toSet()).catch { emit(emptyMap()) } }.collectAsState(emptyMap())
         val ordered = list.filter { it.replyTo.isEmpty() }.flatMap { top -> listOf(top) + list.filter { it.replyTo == top.id }.sortedBy { it.ts } }
         ModalBottomSheet(onDismissRequest = { commentsFor = null }) {
             Text("Комментарии", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -373,11 +383,14 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
             else if (list.isEmpty()) Text("Пока нет комментариев. Напишите первым!", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
             LazyColumn(Modifier.fillMaxWidth().height(320.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
                 items(ordered, key = { it.id }) { c ->
-                    Row(Modifier.padding(start = if (c.replyTo.isNotEmpty()) 36.dp else 0.dp, top = 6.dp, bottom = 6.dp)) {
+                    Row(Modifier.animateItem().padding(start = if (c.replyTo.isNotEmpty()) 36.dp else 0.dp, top = 6.dp, bottom = 6.dp)) {
                         Box(Modifier.clickable { commentsFor = null; onOpenProfile(c.authorId) }) { Avatar(c.authorAvatar, c.authorName.ifBlank { "?" }, size = if (c.replyTo.isNotEmpty()) 28.dp else 36.dp) }
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text(c.authorName, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { commentsFor = null; onOpenProfile(c.authorId) })
+                            val cu = commenters[c.authorId]
+                            NameWithBadges(c.authorName, cu?.verified == true, cu?.support == true, style = MaterialTheme.typography.labelLarge, badgeSize = 14.dp,
+                                nick = cu?.nickColor.orEmpty(), maker = cu?.videoMaker == true,
+                                modifier = Modifier.clickable { commentsFor = null; onOpenProfile(c.authorId) })
                             Text((if (c.replyName.isNotEmpty()) "@${c.replyName} " else "") + c.text)
                             Text("Ответить", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.clickable { replying = c }.padding(top = 2.dp))

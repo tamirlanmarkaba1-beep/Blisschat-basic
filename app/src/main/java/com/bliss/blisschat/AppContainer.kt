@@ -82,6 +82,7 @@ class AppContainer(context: Context) {
     val shorts = com.bliss.blisschat.data.video.ShortsRepository(context.applicationContext, economy)
     val systemBot = SystemBot(context.applicationContext)
     val stickers = StickerStore(context.applicationContext)
+    val stickerCloud = com.bliss.blisschat.data.stickers.StickerCloud(stickers)
     private val appContext = context.applicationContext
     val accounts = com.bliss.blisschat.data.AccountStore(context.applicationContext)
     val plugins = com.bliss.blisschat.data.plugins.PluginRepository(context.applicationContext, stickers, settings)
@@ -169,7 +170,18 @@ class AppContainer(context: Context) {
         runCatching {
             val fb = FirebaseAuth.getInstance().currentUser
             val google = fb?.providerData?.any { it.providerId == "google.com" } == true
-            accounts.remember(uid, fb?.email.orEmpty(), user.title, user.avatarUrl, if (secret != null) "password" else if (google) "google" else null, secret)
+            val hasPasswordProvider = fb?.providerData?.any { it.providerId == "password" } == true
+            var savedSecret = secret
+            if (savedSecret == null && google && !hasPasswordProvider && !fb?.email.isNullOrBlank() && accounts.password(uid) == null) {
+                // a Google account gets a random password that only this phone knows: switching to it later needs no Google sign-in
+                val generated = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString().take(8)
+                val linked = runCatching {
+                    fb!!.linkWithCredential(com.google.firebase.auth.EmailAuthProvider.getCredential(fb.email!!, generated)).await()
+                }.isSuccess
+                if (linked) savedSecret = generated
+            }
+            accounts.remember(uid, fb?.email.orEmpty(), user.title, user.avatarUrl, if (savedSecret != null) "password" else if (google) "google" else null, savedSecret)
+            stickerCloud.attach(uid)
         }
         appScope.launch { runCatching { repo.ensureOfficialChannel(user) } }
         val local = e2ee.localKey(uid)

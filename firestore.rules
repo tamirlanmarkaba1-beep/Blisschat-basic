@@ -28,12 +28,12 @@ service cloud.firestore {
         'premium': 50000
       }.get(item, 0);
     }
-    // New Year event: the drop is derived from the server time of the roll (microseconds), identical to data/event/EventRepository.kt
+    // New Year event: the drop is derived from the server time of the roll (its millisecond, mod 5: equal chances), identical to data/event/EventRepository.kt
     function dropOf(ts) {
-      return ts.nanos() % 1000000 < 450000 ? 'ev_snow'
-        : ts.nanos() % 1000000 < 750000 ? 'ev_garland'
-        : ts.nanos() % 1000000 < 930000 ? 'ev_frame'
-        : ts.nanos() % 1000000 < 980000 ? 'ev_theme' : 'ev_bubble';
+      return ts.nanos() % 5000000 < 1000000 ? 'ev_snow'
+        : ts.nanos() % 5000000 < 2000000 ? 'ev_garland'
+        : ts.nanos() % 5000000 < 3000000 ? 'ev_frame'
+        : ts.nanos() % 5000000 < 4000000 ? 'ev_theme' : 'ev_bubble';
     }
     // coins returned when the same item drops again
     function refund(item) {
@@ -182,6 +182,15 @@ service cloud.firestore {
     }
 
     /* --------------------------------------------------------- chat @names */
+    // Sticker packs saved in the account (restored after a reinstall); only the owner
+    match /users/{uid}/stickerPacks/{id} {
+      allow read, write: if signedIn() && me() == uid;
+    }
+    match /users/{uid}/stickers/{id} {
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid && request.resource.data.keys().hasOnly(['packId', 'file', 'data', 'ts']);
+    }
+
     // Separate namespace for public @names of groups and channels (not shared with people's usernames).
     // A name document is created in the SAME batch as the chat (or the profile edit) that claims it, so two chats can never share one.
     match /chatNames/{name} {

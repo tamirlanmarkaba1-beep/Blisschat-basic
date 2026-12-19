@@ -28,12 +28,12 @@ enum class EventItem(val id: String, val title: String, val desc: String, val ch
         }
 
         fun drop(nanos: Long): EventItem {
-            val r = nanos % 1_000_000
+            val r = nanos % 5_000_000   // the millisecond of the server time, mod 5: every item has the same chance
             return when {
-                r < 450_000 -> SNOW
-                r < 750_000 -> GARLAND
-                r < 930_000 -> FRAME
-                r < 980_000 -> THEME
+                r < 1_000_000 -> SNOW
+                r < 2_000_000 -> GARLAND
+                r < 3_000_000 -> FRAME
+                r < 4_000_000 -> THEME
                 else -> BUBBLE
             }
         }

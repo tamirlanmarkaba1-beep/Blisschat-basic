@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Box(Modifier.fillMaxSize()) {
                             AppRoot(container)
-                            if (snowOn) com.bliss.blisschat.ui.event.SnowOverlay()
+                            if (snowOn || winterOn) com.bliss.blisschat.ui.event.SnowOverlay(if (winterOn) 120 else 70)
                         }
                     }
                 }
