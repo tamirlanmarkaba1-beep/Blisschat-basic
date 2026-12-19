@@ -4,7 +4,7 @@ import com.bliss.blisschat.data.UserProfile
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ServerTimestampBehavior
+import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
