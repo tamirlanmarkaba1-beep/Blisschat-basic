@@ -82,6 +82,12 @@ fun DiagnosticsPage(container: AppContainer, onBack: () -> Unit) {
                             sbOk = true
                             "токен выдан и принят"
                         }
+                        if (sbOk) {
+                            step("Supabase: кошелёк, магазин, кейсы (economy.sql)") {
+                                val w = com.bliss.blisschat.data.economy.WalletStore.fetch(listOf(uid))[uid]
+                                if (w == null) "таблица есть, но вашей записи нет: админ должен нажать «Перенести балансы»" else "коинов ${w.coins}, предметов ${w.owned.size}, кейсов ${w.cases}"
+                            }
+                        }
                         if (sbOk) firstChat?.let { id ->
                             step("Supabase: сообщения чата $id") { "${com.bliss.blisschat.data.supabase.SupabaseChat.latest(id, 5).size} шт. (последние)" }
                         }

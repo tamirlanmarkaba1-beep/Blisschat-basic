@@ -1,5 +1,8 @@
 package com.bliss.blisschat.data
 
+import com.bliss.blisschat.data.economy.WalletStore
+import com.bliss.blisschat.data.economy.withWallet
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.async
 import android.content.Context
 import android.graphics.Bitmap
@@ -47,7 +50,7 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
 
     /* ------------------------------------------------------------------ users */
 
-    fun observeUser(uid: String): Flow<UserProfile?> = callbackFlow {
+    private fun observeUserDoc(uid: String): Flow<UserProfile?> = callbackFlow {
         val reg = users.document(uid).addSnapshotListener { snap, err ->
             if (err != null) { close(err); return@addSnapshotListener }
             trySend(snap?.toUserProfile())
@@ -55,7 +58,16 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
         awaitClose { reg.remove() }
     }
 
-    fun observeUsers(ids: Set<String>): Flow<Map<String, UserProfile>> = callbackFlow {
+    /** The profile from Firestore with the wallet (coins, items, banner, cases…) from Supabase laid over it. */
+    fun observeUser(uid: String): Flow<UserProfile?> =
+        kotlinx.coroutines.flow.combine(observeUserDoc(uid), WalletStore.flow(setOf(uid)).onStart { emit(emptyMap()) }) { p, w -> p?.withWallet(w[uid]) }
+
+    fun observeUsers(ids: Set<String>): Flow<Map<String, UserProfile>> =
+        kotlinx.coroutines.flow.combine(observeUserDocs(ids), WalletStore.flow(ids).onStart { emit(emptyMap()) }) { p, w ->
+            p.mapValues { (uid, u) -> u.withWallet(w[uid]) }
+        }
+
+    private fun observeUserDocs(ids: Set<String>): Flow<Map<String, UserProfile>> = callbackFlow {
         val parts = HashMap<Int, Map<String, UserProfile>>()
         val regs = ids.toList().chunked(10).mapIndexed { index, chunk ->
             users.whereIn(FieldPath.documentId(), chunk).addSnapshotListener { snap, err ->
@@ -77,7 +89,7 @@ class ChatRepository(private val context: Context, val e2ee: E2EE) {
         val name = raw.trim().removePrefix("@").lowercase()
         if (name.isEmpty()) return null
         val uid = usernames.document(name).get().await().getString("uid") ?: return null
-        return users.document(uid).get().await().toUserProfile()
+        return users.document(uid).get().await().toUserProfile()?.let { it.withWallet(runCatching { WalletStore.fetch(listOf(uid)) }.getOrDefault(emptyMap())[uid]) }
     }
 
     /**

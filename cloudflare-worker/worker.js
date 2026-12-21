@@ -301,7 +301,9 @@ async function handleSupabaseToken(env, idToken) {
   }
   const now = Math.floor(Date.now() / 1000);
   const exp = now + 60 * 60;
-  const token = await signHs256(env.SUPABASE_JWT_SECRET, { aud: "authenticated", role: "authenticated", sub: uid, iat: now, exp, r: rd, nw: nowrite, p: pub, o: own });
+  const adminEmail = String(env.ADMIN_EMAIL || "tamirlanmarkaba1@gmail.com").toLowerCase();
+  const adm = String(payload.email || "").toLowerCase() === adminEmail && payload.email_verified === true;
+  const token = await signHs256(env.SUPABASE_JWT_SECRET, { aud: "authenticated", role: "authenticated", sub: uid, iat: now, exp, r: rd, nw: nowrite, p: pub, o: own, adm });
   return json({ token, exp, chats: rd.length });
 }
 

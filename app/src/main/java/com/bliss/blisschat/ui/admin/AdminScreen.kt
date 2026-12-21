@@ -117,6 +117,13 @@ fun AdminScreen(container: AppContainer, onBack: () -> Unit) {
             }
             item {
                 Card {
+                    Text("🪙 Перенос на Supabase", style = MaterialTheme.typography.titleMedium)
+                    Text("Один раз после выполнения supabase/economy.sql: копирует коины, покупки и кейсы всех аккаунтов из Firestore. Повторное нажатие ничего не ломает.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.Button(onClick = { vm.importWallets() }, modifier = Modifier.padding(top = 8.dp)) { Text("Перенести балансы") }
+                }
+            }
+            item {
+                Card {
                     Text("🎛 Подкрутка шансов кейса", style = MaterialTheme.typography.titleMedium)
                     Text("Работает только когда кейс открываете вы. У остальных шансы равные: по 20 %.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val saved by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)

@@ -2,13 +2,15 @@ package com.bliss.blisschat.data.economy
 
 import androidx.compose.ui.graphics.Color
 import com.bliss.blisschat.data.UserProfile
-import com.google.firebase.firestore.FieldValue
+import com.bliss.blisschat.data.toUserProfile
+import org.json.JSONArray
+import org.json.JSONObject
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
 enum class ShopKind { NICK, BANNER, PREMIUM }
 
-/** One thing that can be bought for Bliss coins. The prices are duplicated in firestore.rules (function price) — keep them in sync. */
+/** One thing that can be bought for Bliss coins. The prices are duplicated in supabase/economy.sql (function w_price) - keep them in sync. */
 data class ShopItem(val id: String, val kind: ShopKind, val title: String, val desc: String, val price: Long, val color: Color = Color.Unspecified)
 
 object Shop {
@@ -42,46 +44,50 @@ object Shop {
     const val COINS_MY_COMMENT = 1 // the commenter gets it for his first comment under a video
 }
 
-/** Balance, rewards, shop purchases. All rules (who can add how many coins) are enforced by firestore.rules. */
+/** Balance, rewards, shop purchases. The logic is in the database (supabase/economy.sql), see [WalletStore]. */
 class EconomyRepository {
-    private val db get() = FirebaseFirestore.getInstance()
-    private val users get() = db.collection("users")
-
     /**
-     * Pays a reward once per (kind, video, person): the id of the log record is deterministic, so a second attempt fails
-     * (and is silently ignored). [kind] is "like" / "comment" / "mycomment"; [target] gets the coins.
+     * Pays a reward once per (kind, video, person) - the database refuses a second payment and caps the coins a day.
+     * [kind] is "like" / "comment" / "mycomment"; [target] gets the coins.
      */
     suspend fun reward(kind: String, videoId: String, target: String, me: String) {
-        val amount = when (kind) { "like" -> Shop.COINS_LIKE; "comment" -> Shop.COINS_COMMENT; "mycomment" -> Shop.COINS_MY_COMMENT; else -> return }
         if (kind != "mycomment" && target == me) return
-        val key = "${kind}_${videoId}_$me"
-        val b = db.batch()
-        b.set(users.document(target).collection("coinLog").document(key),
-            mapOf("from" to me, "kind" to kind, "ref" to videoId, "amount" to amount, "ts" to System.currentTimeMillis()))
-        b.update(users.document(target), mapOf("coins" to FieldValue.increment(amount.toLong()), "coinKey" to key))
-        runCatching { b.commit().await() }
+        runCatching { WalletStore.rpc("w_reward", JSONObject().put("p_kind", kind).put("p_ref", videoId).put("p_target", target)) }
     }
 
     suspend fun buy(me: UserProfile, item: ShopItem): Result<Unit> = runCatching {
         require(item.id !in me.owned) { "Уже куплено" }
         require(me.coins >= item.price) { "Не хватает коинов: нужно ${item.price}, у вас ${me.coins}" }
-        users.document(me.uid).update(
-            mapOf("coins" to FieldValue.increment(-item.price), "owned" to FieldValue.arrayUnion(item.id), "lastBuy" to item.id)
-        ).await()
-        Unit
+        WalletStore.rpc("w_buy", JSONObject().put("p_item", item.id)); Unit
     }
 
     suspend fun equip(me: UserProfile, item: ShopItem?): Result<Unit> = runCatching {
-        users.document(me.uid).update("nickColor", item?.id.orEmpty()).await()
-        Unit
+        WalletStore.rpc("w_equip_nick", JSONObject().put("p_color", item?.id.orEmpty())); Unit
     }
 
     /** Admin only: adds [amount] coins (may be negative) to a user. */
     suspend fun adminGrantCoins(targetUid: String, amount: Long): Result<Unit> = runCatching {
-        users.document(targetUid).update("coins", FieldValue.increment(amount)).await(); Unit
+        WalletStore.rpc("w_admin_coins", JSONObject().put("p_uid", targetUid).put("p_amount", amount)); Unit
     }
 
     suspend fun adminGrantItem(targetUid: String, itemId: String, give: Boolean): Result<Unit> = runCatching {
-        users.document(targetUid).update("owned", if (give) FieldValue.arrayUnion(itemId) else FieldValue.arrayRemove(itemId)).await(); Unit
+        WalletStore.rpc("w_admin_item", JSONObject().put("p_uid", targetUid).put("p_item", itemId).put("p_give", give)); Unit
+    }
+
+    /** Admin only, once: copies the old balances, items and cases of every account from Firestore into Supabase. Returns how many rows were added. */
+    suspend fun adminImportFromFirestore(): Result<Int> = runCatching {
+        val docs = FirebaseFirestore.getInstance().collection("users").get().await().documents
+        var added = 0
+        docs.mapNotNull { it.toUserProfile() }.filter { it.coins > 0 || it.owned.isNotEmpty() || it.cases > 0 || it.nickColor.isNotEmpty() || it.bannerUrl.isNotEmpty() }
+            .chunked(100).forEach { part ->
+                val rows = JSONArray()
+                part.forEach { u ->
+                    rows.put(JSONObject().put("uid", u.uid).put("coins", u.coins).put("owned", JSONArray(u.owned)).put("nick", u.nickColor)
+                        .put("bannerUrl", u.bannerUrl).put("bannerType", u.bannerType).put("bannerThumb", u.bannerThumb).put("cases", u.cases)
+                        .put("evFrame", u.evFrame).put("garland", u.garlandTarget).put("evBubble", u.evBubble))
+                }
+                added += WalletStore.rpc("w_admin_import", JSONObject().put("p_rows", rows)).trim().toIntOrNull() ?: 0
+            }
+        added
     }
 }

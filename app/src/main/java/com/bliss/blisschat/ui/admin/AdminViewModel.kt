@@ -64,6 +64,15 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** One time: copies the old balances / items / cases from Firestore into the new Supabase wallets. */
+    fun importWallets() {
+        _status.value = "Переношу балансы…"
+        viewModelScope.launch {
+            c.economy.adminImportFromFirestore()
+                .onSuccess { _status.value = "Перенесено кошельков: $it"; refresh() }.onFailure { _status.value = it.message ?: "Ошибка" }
+        }
+    }
+
     private fun act(block: suspend (UserProfile, UserProfile) -> Result<Unit>) {
         val actor = me.value ?: return
         val target = _found.value ?: return

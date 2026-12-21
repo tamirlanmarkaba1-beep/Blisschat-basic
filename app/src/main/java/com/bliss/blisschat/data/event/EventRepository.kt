@@ -1,18 +1,19 @@
 package com.bliss.blisschat.data.event
 
 import com.bliss.blisschat.data.UserProfile
-import com.google.firebase.firestore.FieldValue
+import com.bliss.blisschat.data.economy.WalletStore
+import org.json.JSONArray
+import org.json.JSONObject
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
 
-/** Items of the New Year case. Chances and refunds are duplicated in firestore.rules (dropOf / refund): keep them in sync. */
+/** Items of the New Year case. The refunds are duplicated in supabase/economy.sql (w_refund): keep them in sync. */
 enum class EventItem(val id: String, val title: String, val desc: String, val chance: Int, val refund: Long) {
-    SNOW("ev_snow", "Снегопад", "Снег падает поверх всего приложения. Включается и выключается в этом разделе.", 45, 100),
-    GARLAND("ev_garland", "Гирлянда", "Весит в верхней панели на вашем профиле или на канале. Её видят все.", 30, 250),
-    FRAME("ev_frame", "Рамка аватарки", "Снежная рамка с шапкой Деда Мороза вокруг вашей аватарки.", 18, 500),
-    THEME("ev_theme", "Зимняя тема", "Ледяное оформление всего приложения.", 5, 2_500),
-    BUBBLE("ev_bubble", "Премиум-пузырь", "Снежный пузырь сообщений с леденцами. Его видят все собеседники.", 2, 6_000);
+    SNOW("ev_snow", "Снегопад", "Снег падает поверх всего приложения. Включается и выключается в этом разделе.", 20, 100),
+    GARLAND("ev_garland", "Гирлянда", "Весит в верхней панели на вашем профиле или на канале. Её видят все.", 20, 250),
+    FRAME("ev_frame", "Рамка аватарки", "Снежная рамка с шапкой Деда Мороза вокруг вашей аватарки.", 20, 500),
+    THEME("ev_theme", "Зимняя тема", "Ледяное оформление всего приложения.", 20, 2_500),
+    BUBBLE("ev_bubble", "Премиум-пузырь", "Снежный пузырь сообщений с леденцами. Его видят все собеседники.", 20, 6_000);
 
     companion object {
         fun of(id: String) = values().firstOrNull { it.id == id }
@@ -41,54 +42,37 @@ enum class EventItem(val id: String, val title: String, val desc: String, val ch
 }
 
 class EventRepository {
-    private val users get() = FirebaseFirestore.getInstance().collection("users")
-
-    /**
-     * Opens one case: step 1 spends the case and stores the server time of the roll, step 2 takes the item that this time gives.
-     * If step 2 fails (no network) the roll stays pending and is finished by [finishPending] the next time.
-     */
+    /** Opens one case in the database (every item has the same chance; only the admin may force the result with [forced]). */
     suspend fun open(uid: String, forced: EventItem? = null): Result<Pair<EventItem, Boolean>> = runCatching {
-        val ref = users.document(uid)
-        ref.update(mapOf("cases" to FieldValue.increment(-1), "pendingRoll" to true, "rollAt" to FieldValue.serverTimestamp())).await()
-        claim(uid, forced)!!
+        val args = JSONObject()
+        if (forced != null) args.put("p_forced", forced.id)
+        val o = JSONObject(WalletStore.rpc("w_open_case", args))
+        val item = EventItem.of(o.getString("item")) ?: error("Неизвестный предмет")
+        item to o.optBoolean("dup")
     }
 
-    /** Takes a roll that was started but not collected. Returns the item and whether it was a duplicate (coins back). */
-    suspend fun claim(uid: String, forced: EventItem? = null): Pair<EventItem, Boolean>? {
-        val ref = users.document(uid)
-        val snap = ref.get(Source.SERVER).await()
-        if (snap.getBoolean("pendingRoll") != true) return null
-        val nanos = snap.getTimestamp("rollAt")?.nanoseconds?.toLong() ?: return null
-        val item = forced ?: EventItem.drop(nanos)   // [forced] only works for the admin: the rules accept any item from him
-        val owned = (snap.get("owned") as? List<*>)?.filterIsInstance<String>().orEmpty()
-        val dup = item.id in owned
-        val upd = mutableMapOf<String, Any>("pendingRoll" to false, "lastDrop" to item.id)
-        if (dup) upd["coins"] = (snap.getLong("coins") ?: 0L) + item.refund else upd["owned"] = owned + item.id
-        ref.update(upd).await()
-        return item to dup
-    }
+    /** Rolls are finished in one step now, so there is never anything to collect. */
+    suspend fun claim(uid: String, forced: EventItem? = null): Pair<EventItem, Boolean>? = null
 
-    suspend fun finishPending(me: UserProfile) { if (me.pendingRoll) runCatching { claim(me.uid) } }
+    suspend fun finishPending(me: UserProfile) {}
 
-    suspend fun setFrame(uid: String, on: Boolean) = runCatching { users.document(uid).update("evFrame", on).await() }
-    suspend fun setBubble(uid: String, on: Boolean) = runCatching { users.document(uid).update("evBubble", on).await() }
+    suspend fun setFrame(uid: String, on: Boolean) = runCatching { WalletStore.rpc("w_equip_event", JSONObject().put("p_frame", on)) }
+    suspend fun setBubble(uid: String, on: Boolean) = runCatching { WalletStore.rpc("w_equip_event", JSONObject().put("p_bubble", on)) }
 
     /** [target]: "" (not worn), "account" (own profile) or the id of an own channel. */
-    suspend fun setGarland(uid: String, target: String) = runCatching { users.document(uid).update("garlandTarget", target).await() }
+    suspend fun setGarland(uid: String, target: String) = runCatching { WalletStore.rpc("w_equip_event", JSONObject().put("p_garland", target)) }
 
     /** Admin: gives [count] cases to one user. */
     suspend fun adminGiveCase(uid: String, count: Long): Result<Unit> = runCatching {
-        users.document(uid).update("cases", FieldValue.increment(count)).await(); Unit
+        WalletStore.rpc("w_admin_cases", JSONObject().put("p_uids", JSONArray(listOf(uid))).put("p_count", count)); Unit
     }
 
     /** Admin: gives [count] cases to every account. Returns how many accounts got them. */
     suspend fun adminGiveCaseToAll(count: Long): Result<Int> = runCatching {
-        val all = users.get().await().documents
+        val ids = FirebaseFirestore.getInstance().collection("users").get().await().documents.map { it.id }
         var n = 0
-        all.chunked(400).forEach { part ->
-            val b = FirebaseFirestore.getInstance().batch()
-            part.forEach { b.update(it.reference, "cases", FieldValue.increment(count)) }
-            b.commit().await(); n += part.size
+        ids.chunked(200).forEach { part ->
+            WalletStore.rpc("w_admin_cases", JSONObject().put("p_uids", JSONArray(part)).put("p_count", count)); n += part.size
         }
         n
     }

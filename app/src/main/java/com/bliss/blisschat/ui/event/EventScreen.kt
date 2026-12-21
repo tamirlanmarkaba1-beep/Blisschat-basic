@@ -112,13 +112,13 @@ fun EventScreen(container: AppContainer, onBack: () -> Unit, onGames: () -> Unit
 
     fun open() {
         val m = me ?: return
-        if (phase != 0 || (m.cases <= 0 && !m.pendingRoll)) return
+        if (phase != 0 || m.cases <= 0) return
         message = null; phase = 1
         scope.launch {
             val started = System.currentTimeMillis()
             // the admin's rigged chances (Admin panel → «Подкрутка»); everybody else gets the honest roll
             val forced = if (m.isAdmin) EventItem.rigged(settings?.evRig.orEmpty()) else null
-            val res = if (m.pendingRoll) runCatching { container.event.claim(m.uid, forced)!! } else container.event.open(m.uid, forced)
+            val res = container.event.open(m.uid, forced)
             val wait = 2300 - (System.currentTimeMillis() - started)
             if (wait > 0) delay(wait)
             res.onSuccess { (item, dup) -> reveal = Reveal(item, dup); phase = 2 }

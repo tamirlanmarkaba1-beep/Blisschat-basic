@@ -8,6 +8,7 @@ import com.bliss.blisschat.data.Chat
 import com.bliss.blisschat.data.UserProfile
 import com.bliss.blisschat.data.economy.EconomyRepository
 import com.bliss.blisschat.data.economy.Shop
+import com.bliss.blisschat.data.economy.WalletStore
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -317,15 +318,11 @@ class ShortsRepository(private val context: Context, private val economy: Econom
         videos.whereEqualTo("channelId", chatId).limit(100).get().await().documents.mapNotNull { it.toShort() }.sortedByDescending { it.ts }
 
     /** The banner the owner put on his channel (null = none). */
-    suspend fun channelBanner(ownerUid: String, chatId: String): Banner? = runCatching {
-        val d = db.collection("users").document(ownerUid).collection("channelBanners").document(chatId).get().await()
-        val url = d.getString("bannerUrl").orEmpty()
-        if (url.isEmpty()) null else Banner(url, d.getString("bannerType").orEmpty(), d.getString("bannerThumb").orEmpty())
-    }.getOrNull()
+    suspend fun channelBanner(ownerUid: String, chatId: String): Banner? = runCatching { WalletStore.channelBanner(ownerUid, chatId) }.getOrNull()
 
     /**
      * Puts the picked photo / video (at most 10 seconds) on the profile of [me] or, when [channel] is given, on that channel.
-     * The shop item that allows it is checked by firestore.rules (a video needs "banner_video").
+     * The shop item that allows it is checked in the database (supabase/economy.sql: a video needs "banner_video").
      */
     suspend fun setBanner(me: UserProfile, uri: Uri, channel: Chat?, onStage: (String) -> Unit): Result<Unit> = runCatching {
         val mime = context.contentResolver.getType(uri).orEmpty()
@@ -345,15 +342,14 @@ class ShortsRepository(private val context: Context, private val economy: Econom
             onStage("Загружаю…")
             Banner(uploadImageSlide(me, uri).url, "image")
         }
-        val fields = mapOf("bannerUrl" to banner.url, "bannerType" to banner.type, "bannerThumb" to banner.thumb)
-        if (channel == null) db.collection("users").document(me.uid).update(fields).await()
-        else db.collection("users").document(me.uid).collection("channelBanners").document(channel.id).set(fields).await()
+        if (channel == null) WalletStore.rpc("w_set_banner", org.json.JSONObject().put("p_url", banner.url).put("p_type", banner.type).put("p_thumb", banner.thumb))
+        else WalletStore.rpc("w_set_channel_banner", org.json.JSONObject().put("p_chat", channel.id).put("p_url", banner.url).put("p_type", banner.type).put("p_thumb", banner.thumb))
         Unit
     }
 
     suspend fun clearBanner(me: UserProfile, channel: Chat?): Result<Unit> = runCatching {
-        if (channel == null) db.collection("users").document(me.uid).update(mapOf("bannerUrl" to "", "bannerType" to "", "bannerThumb" to "")).await()
-        else db.collection("users").document(me.uid).collection("channelBanners").document(channel.id).delete().await()
+        if (channel == null) WalletStore.rpc("w_set_banner", org.json.JSONObject().put("p_url", "").put("p_type", "").put("p_thumb", ""))
+        else WalletStore.rpc("w_set_channel_banner", org.json.JSONObject().put("p_chat", channel.id).put("p_url", "").put("p_type", "").put("p_thumb", ""))
         Unit
     }
 
