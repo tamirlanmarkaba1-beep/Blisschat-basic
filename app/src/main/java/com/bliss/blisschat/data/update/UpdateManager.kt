@@ -111,20 +111,21 @@ class UpdateManager(context: Context) {
         val remote = norm(tag)
         val local = norm(currentVersionName)
         if (remote.isEmpty() || remote.equals(local, ignoreCase = true)) return false
-        fun parts(s: String) = s.split('.', '-').map { it.takeWhile { c -> c.isDigit() }.toIntOrNull() }
-        val r = parts(remote); val l = parts(local)
-        if (r.all { it != null } && l.all { it != null }) {
-            for (i in 0 until maxOf(r.size, l.size)) {
-                val a = r.getOrNull(i) ?: 0; val b = l.getOrNull(i) ?: 0
-                if (a != b) return a > b
-            }
-            return false
+        val r = nums(remote); val l = nums(local)
+        if (r.isEmpty()) return false   // a tag without numbers ("latest", "nightly") cannot be compared: never offered
+        if (l.isEmpty()) return true
+        for (i in 0 until maxOf(r.size, l.size)) {
+            val a = r.getOrNull(i) ?: 0; val b = l.getOrNull(i) ?: 0
+            if (a != b) return a > b
         }
-        return true
+        return false
     }
 
+    /** "Beta-2.1.4" -> [2, 1, 4]: only the digit groups count, so a text prefix never decides. */
+    private fun nums(s: String): List<Int> = Regex("\\d+").findAll(s).mapNotNull { it.value.toIntOrNull() }.toList()
+
     /** True when [tag] is the installed version. */
-    fun isCurrent(tag: String) = norm(tag).equals(norm(currentVersionName), ignoreCase = true)
+    fun isCurrent(tag: String) = norm(tag).equals(norm(currentVersionName), ignoreCase = true) || (nums(tag).isNotEmpty() && nums(tag) == nums(currentVersionName))
 
     /** Whether the release is newer (1), the same (0) or older (-1) than the installed version. */
     fun relationToCurrent(tag: String): Int = when {
@@ -134,14 +135,19 @@ class UpdateManager(context: Context) {
     }
 
     private fun compareVersions(a: String, b: String): Int {
-        fun parts(s: String) = norm(s).split('.', '-').map { it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }
-        val x = parts(a); val y = parts(b)
+        val x = nums(a); val y = nums(b)
         for (i in 0 until maxOf(x.size, y.size)) {
             val d = (x.getOrNull(i) ?: 0) - (y.getOrNull(i) ?: 0)
             if (d != 0) return d
         }
         return 0
     }
+
+    /** GitHub-generated notes ("**Full Changelog**: https://…") and markdown marks are noise in the app. */
+    private fun cleanLog(s: String): String = s.lineSequence()
+        .map { it.replace("**", "").replace("`", "").trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("Full Changelog", ignoreCase = true) && !it.startsWith("http") }
+        .joinToString("\n")
 
     /** Every release of the repository (drafts are skipped), newest first. */
     private fun fetchAll(): List<ReleaseInfo> {
@@ -177,7 +183,7 @@ class UpdateManager(context: Context) {
                 if (tag.isEmpty()) continue
                 out.add(ReleaseInfo(
                     tag = tag, title = json.optString("name").ifBlank { tag }, dateIso = json.optString("published_at"),
-                    changelog = json.optString("body"), apkUrl = apk, prerelease = json.optBoolean("prerelease")
+                    changelog = cleanLog(json.optString("body")), apkUrl = apk, prerelease = json.optBoolean("prerelease")
                 ))
             }
             if (out.isEmpty()) error("Релизов пока нет")

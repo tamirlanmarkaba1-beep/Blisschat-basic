@@ -6,6 +6,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,6 +110,7 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
     var following by remember { mutableStateOf(setOf<String>()) }
     var tab by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(false) }
+    var channelsOnly by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val liked = remember { mutableStateMapOf<String, Boolean>() }
     val likeCount = remember { mutableStateMapOf<String, Int>() }
@@ -136,9 +139,9 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
 
     // what is shown: recommendations / subscriptions / newest, narrowed by the search
     val seed = remember { System.nanoTime() }   // a new order on every visit, but stable while you watch
-    val shown = remember(all, tab, query, if (tab == 1) following else null) {
+    val shown = remember(all, tab, query, channelsOnly, if (tab == 1) following else null) {
         val base = when (tab) { 1 -> container.shorts.subscribed(all); 2 -> all; else -> container.shorts.recommend(all, seed) }
-        container.shorts.search(base, query)
+        container.shorts.search(if (channelsOnly) base.filter { it.channelId.isNotBlank() } else base, query)
     }
 
     // authors of the shown videos: coloured nick, badges (the same as everywhere else in the app)
@@ -149,7 +152,7 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
     val slidesPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) pickedSlides = uris }
 
     val pager = rememberPagerState { shown.size }
-    LaunchedEffect(tab, query) { if (shown.isNotEmpty()) pager.scrollToPage(0) }
+    LaunchedEffect(tab, query, channelsOnly) { if (shown.isNotEmpty()) pager.scrollToPage(0) }
     LaunchedEffect(pager.currentPage, shown) {
         paused = false
         val s = shown.getOrNull(pager.currentPage) ?: return@LaunchedEffect
@@ -221,8 +224,9 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
                     }
                     // actions
                     Column(
-                        Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 10.dp, bottom = 112.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)
+                        Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 10.dp, bottom = 112.dp)
+                            .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(30.dp)).padding(horizontal = 6.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Box(Modifier.clickable { if (s.channelId.isNotBlank()) onOpenChannel(s.channelId) else onOpenProfile(s.authorId) }) {
                             Avatar(s.shownAvatar, s.shownName.ifBlank { "?" }, size = 48.dp)
@@ -246,6 +250,16 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
                         Column(Modifier.clickable { commentsFor = s }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Filled.ChatBubble, "Комментарии", tint = Color.White, modifier = Modifier.size(36.dp))
                             Text("${commentCount[s.id] ?: s.comments}", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Column(Modifier.clickable {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, (if (s.caption.isNotBlank()) s.caption + "\n" else "") + s.url)
+                            }
+                            runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Поделиться").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Filled.Share, "Поделиться", tint = Color.White, modifier = Modifier.size(34.dp))
+                            Text("поделиться", color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                         if (me != null && (s.authorId == me.uid || me.isAdmin)) {
                             Icon(Icons.Filled.Delete, "Удалить", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(32.dp).clickable {
@@ -308,6 +322,12 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
                 }
             }
         }
+        Box(
+            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 64.dp).size(46.dp)
+                .background(if (channelsOnly) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f), CircleShape)
+                .clickable { channelsOnly = !channelsOnly },
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.VideoLibrary, "Лента каналов", tint = if (channelsOnly) MaterialTheme.colorScheme.onPrimary else Color.White) }
         stage?.let {
             Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {

@@ -61,7 +61,8 @@ internal fun SCard(modifier: Modifier = Modifier, content: @Composable ColumnSco
 internal fun BlockLabel(text: String, big: Boolean = false) {
     Text(
         text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp),
-        style = if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium
+        style = if (big) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface
     )
 }
 

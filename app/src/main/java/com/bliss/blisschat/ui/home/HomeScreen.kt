@@ -31,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -92,6 +94,7 @@ import com.bliss.blisschat.ui.theme.ButtonBlob
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,47 +122,56 @@ fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: 
     val filter by vm.filter.collectAsStateWithLifecycle()
     val botMessages by vm.systemBot.collectAsStateWithLifecycle()
     val connected = rememberConnected()
+    var menuFor by remember { mutableStateOf<ChatItem?>(null) }
+    val menuScope = androidx.compose.runtime.rememberCoroutineScope()
     val mutedKeys by container.settings.settings.collectAsStateWithLifecycle(com.bliss.blisschat.data.AppSettings())
 
     Box(Modifier.fillMaxSize()) {
         BlissBackdrop(1)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Spacer(Modifier.height(10.dp))
-            HomeHeader(state.me, connected, onOpenCalls)
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                SplitSearchBar(
-                    globalQ, { globalQ = it }, "поиск…", Modifier.weight(1f),
-                    trailing = if (globalQ.isNotEmpty()) ({ IconButton(onClick = { globalQ = "" }) { Icon(Icons.Filled.Clear, "Очистить") } }) else null
-                )
-                Spacer(Modifier.width(10.dp))
-                BlobButton(
-                    Icons.Filled.Add, "Создать", onClick = onCreate, size = 56.dp,
-                    container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary
-                )
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)).padding(top = 10.dp, bottom = 12.dp)
+            ) {
+                HomeHeader(state.me, connected, onOpenCalls)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SplitSearchBar(
+                        globalQ, { globalQ = it }, "поиск…", Modifier.weight(1f),
+                        trailing = if (globalQ.isNotEmpty()) ({ IconButton(onClick = { globalQ = "" }) { Icon(Icons.Filled.Clear, "Очистить") } }) else null
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    BlobButton(
+                        Icons.Filled.Add, "Создать", onClick = onCreate, size = 56.dp,
+                        container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    listOf("люди" to ChatFilter.CONTACTS, "группы" to ChatFilter.GROUPS, "каналы" to ChatFilter.CHANNELS).forEach { (label, f) ->
+                        val sel = filter == f
+                        Box(
+                            Modifier.weight(1f).clip(CircleShape)
+                                .background(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .bounceClick { vm.toggleFilter(f) }.padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             if (globalQ.trim().length >= 2) {
                 GlobalResults(globalPeople, globalChats, globalBusy, container.currentUid.orEmpty(),
                     onUser = { u -> vm.startDirect(u.username) { r -> r.onSuccess { id -> globalQ = ""; onOpenChat(id) } } },
                     onChat = { ch -> globalQ = ""; onOpenChat(ch.id) })
                 return@Column
             }
-
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("люди" to ChatFilter.CONTACTS, "группы" to ChatFilter.GROUPS, "каналы" to ChatFilter.CHANNELS).forEach { (label, f) ->
-                    val sel = filter == f
-                    Box(
-                        Modifier.weight(1f).clip(CircleShape)
-                            .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .bounceClick { vm.toggleFilter(f) }.padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
 
             AnimatedContent(
                 targetState = state.items.isEmpty() && !state.loading,
@@ -180,8 +192,14 @@ fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: 
                         if (filter == null && query.isBlank()) item(key = "system-bot") {
                             SystemBotRow(botMessages.lastOrNull()?.text?.lineSequence()?.firstOrNull().orEmpty(), botMessages.lastOrNull()?.ts ?: 0L, onOpenSystemBot)
                         }
-                        items(state.items, key = { it.chat.id }) { item ->
-                            ChatRow(item, isMuted(item, state.me?.uid.orEmpty(), mutedKeys.muted), Modifier.animateItem()) { onOpenChat(item.chat.id) }
+                        items(state.items.sortedByDescending { it.chat.id in mutedKeys.pinned }, key = { it.chat.id }) { item ->
+                            val myUid = state.me?.uid.orEmpty()
+                            val muted = isMuted(item, myUid, mutedKeys.muted)
+                            val pinned = item.chat.id in mutedKeys.pinned
+                            ChatRow(
+                                item, muted, pinned, Modifier.animateItem(),
+                                onLongClick = { menuFor = item }, onClick = { onOpenChat(item.chat.id) }
+                            )
                         }
                     }
                 }
@@ -189,6 +207,27 @@ fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: 
         }
     }
 
+    menuFor?.let { it0 ->
+        val myUid = state.me?.uid.orEmpty()
+        val pinned = it0.chat.id in mutedKeys.pinned
+        val muted = isMuted(it0, myUid, mutedKeys.muted)
+        val muteKey = if (it0.chat.type == ChatType.DIRECT) "u:${it0.chat.peerOf(myUid).orEmpty()}" else "c:${it0.chat.id}"
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { menuFor = null }, shape = RoundedCornerShape(28.dp),
+            title = { Text(it0.title.ifBlank { "Чат" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column {
+                    androidx.compose.material3.TextButton(onClick = { menuScope.launch { container.settings.setPinned(it0.chat.id, !pinned) }; menuFor = null }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (pinned) "Открепить" else "Закрепить вверху")
+                    }
+                    androidx.compose.material3.TextButton(onClick = { menuScope.launch { container.settings.setMuted(muteKey, !muted) }; menuFor = null }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (muted) "Включить уведомления" else "Без звука")
+                    }
+                }
+            },
+            confirmButton = {}, dismissButton = { androidx.compose.material3.TextButton(onClick = { menuFor = null }) { Text("Отмена") } }
+        )
+    }
 }
 
 /** Pinned row of the built-in @blisschat_bot. */
@@ -209,30 +248,26 @@ private fun SystemBotRow(preview: String, time: Long, onClick: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(item: ChatItem, muted: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val seg = MaterialTheme.colorScheme.surfaceContainerHigh
-    Row(modifier.fillMaxWidth().bounceClick(onClick = onClick), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.clip(SegStart).background(seg).size(width = 84.dp, height = 80.dp), contentAlignment = Alignment.Center) {
-            Avatar(item.avatarUrl, item.title, size = 60.dp)
-        }
-        Row(
-            Modifier.weight(1f).height(80.dp).clip(SegEnd).background(seg).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+private fun ChatRow(item: ChatItem, muted: Boolean, pinned: Boolean, modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
+    val card = MaterialTheme.colorScheme.surfaceContainerHigh
+    Box(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(card)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(item.avatarUrl, item.title, size = 68.dp)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (item.chat.type != ChatType.DIRECT) {
-                        Icon(if (item.chat.type == ChatType.CHANNEL) Icons.Filled.Campaign else Icons.Filled.Group, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(5.dp))
-                    }
                     if (item.chat.secret) {
                         Icon(Icons.Filled.Lock, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(4.dp))
                     }
-                    NameWithBadges(item.title.ifBlank { "Без названия" }, item.verified, item.support, color = MaterialTheme.colorScheme.primary)
+                    NameWithBadges(item.title.ifBlank { "Без названия" }, item.verified, item.support, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     item.preview, style = MaterialTheme.typography.bodyMedium,
                     color = if (item.unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -240,23 +275,24 @@ private fun ChatRow(item: ChatItem, muted: Boolean, modifier: Modifier, onClick:
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text(formatListTime(item.time), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (muted) {
-                        Box(Modifier.size(18.dp).clip(ButtonBlob).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.NotificationsOff, null, Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    if (item.unread) Box(Modifier.size(16.dp).clip(ButtonBlob).background(MaterialTheme.colorScheme.primary))
-                    else Spacer(Modifier.size(16.dp))
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Bottom) {
+                if (item.unread) Box(Modifier.padding(bottom = 6.dp).size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)).padding(horizontal = 9.dp, vertical = 3.dp)) {
+                    Text(formatListTime(item.time), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
         }
+        if (pinned || muted) Row(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (pinned) BadgeDot(Icons.Filled.PushPin)
+            if (muted) BadgeDot(Icons.Filled.NotificationsOff)
+        }
+    }
+}
+
+@Composable
+private fun BadgeDot(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Box(Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 

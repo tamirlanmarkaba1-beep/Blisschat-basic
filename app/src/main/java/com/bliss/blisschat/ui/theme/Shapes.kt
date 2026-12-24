@@ -44,9 +44,10 @@ class ScallopShape(private val lobes: Int = 9, private val depth: Float = 0.05f)
         Outline.Generic(scallopPath(size.width / 2, size.height / 2, size.width / 2, size.height / 2, lobes, depth))
 }
 
-val AvatarShape = ScallopShape(9, 0.05f)
-val ButtonBlob = ScallopShape(8, 0.06f)
-val SoftBlob = ScallopShape(6, 0.035f)
+// Plain shapes: the wavy "cookie" outlines were too much, circles and rounded squares are calmer.
+val AvatarShape: Shape = androidx.compose.foundation.shape.CircleShape
+val ButtonBlob: Shape = androidx.compose.foundation.shape.CircleShape
+val SoftBlob: Shape = RoundedCornerShape(24.dp)
 
 /** Smooth organic blob (low-frequency wobble) for backdrops. */
 fun organicBlob(cx: Float, cy: Float, r: Float, seed: Int, wobble: Float = 0.12f): Path {

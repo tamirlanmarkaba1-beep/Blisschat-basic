@@ -157,8 +157,8 @@ fun BlissBackdrop(variant: Int = 0, modifier: Modifier = Modifier.fillMaxSize())
             val r = b.r * size.width
             val ox = if (i % 2 == 0) floatX * size.width else -floatX * size.width
             val oy = if (i % 2 == 0) floatY * size.height else -floatY * size.height
-            val path = scallopPath((b.cx * size.width) + ox, (b.cy * size.height) + oy, r, r, b.lobes, b.depth, spin * b.spin)
-            drawPath(path, colors[b.color % colors.size].copy(alpha = b.alpha * 1.3f))
+            val path = scallopPath((b.cx * size.width) + ox, (b.cy * size.height) + oy, r, r, b.lobes, b.depth * 0.25f, spin * b.spin)
+            drawPath(path, colors[b.color % colors.size].copy(alpha = b.alpha * 0.85f))
         }
         if (winter) {
             // frost at the top

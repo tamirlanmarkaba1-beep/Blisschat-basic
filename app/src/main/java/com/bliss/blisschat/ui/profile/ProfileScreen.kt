@@ -105,60 +105,51 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // Banner with wavy blobs
             val scheme = MaterialTheme.colorScheme
-            Box(Modifier.fillMaxWidth().height(250.dp)) {
+            Box(Modifier.fillMaxWidth().height(200.dp)) {
                 if (user?.bannerUrl.orEmpty().isNotEmpty()) {
                     com.bliss.blisschat.ui.components.BannerView(user!!.bannerUrl, user.bannerType, user.bannerThumb, Modifier.fillMaxSize())
                 } else Canvas(Modifier.fillMaxSize()) {
                     drawRect(scheme.surfaceContainerHigh)
-                    drawPath(scallopPath(0f, size.height * 0.1f, size.width * 0.32f, size.width * 0.32f, 9, 0.05f), scheme.primaryContainer)
-                    drawPath(scallopPath(size.width, size.height * 0.05f, size.width * 0.36f, size.width * 0.36f, 8, 0.05f), scheme.primary)
+                    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scheme.primaryContainer, scheme.surfaceContainerHigh)))
                 }
                 if (onBack != null) {
                     IconButton(onClick = onBack, Modifier.statusBarsPadding().padding(8.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).offset(y = 75.dp)) {
-                    Avatar(user?.avatarUrl.orEmpty(), user?.title ?: "?", size = 150.dp, frame = user?.frameOn == true)
+                Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp).offset(y = 55.dp)) {
+                    Box(Modifier.clip(CircleShape).then(if (isSelf) Modifier.clickableNoRipple { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } else Modifier)) {
+                        Avatar(user?.avatarUrl.orEmpty(), user?.title ?: "?", size = 110.dp, frame = user?.frameOn == true)
+                    }
                 }
             }
-            Spacer(Modifier.height(86.dp))
-
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.Top) {
-                LabeledBlob(
-                    if (isSelf) Icons.Filled.Edit else Icons.Filled.Forum, if (isSelf) "изменить" else "написать",
-                    onClick = { if (isSelf) edit = true else vm.openChat { r -> r.onSuccess(onOpenChat).onFailure { e -> /* shown below */ } } },
-                    container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    NameWithBadges(user?.title ?: "…", user?.verified == true, user?.support == true, style = MaterialTheme.typography.headlineSmall, badgeSize = 24.dp, nick = user?.nickColor.orEmpty(), maker = user?.videoMaker == true)
-                    Text("@${user?.username.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val online = isSelf || user?.online() == true
+            Row(Modifier.fillMaxWidth().padding(start = 142.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    NameWithBadges(user?.title ?: "…", user?.verified == true, user?.support == true, style = MaterialTheme.typography.titleLarge, badgeSize = 22.dp, nick = user?.nickColor.orEmpty(), maker = user?.videoMaker == true)
+                    Text("@${user?.username.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    val chipBg = if (online) androidx.compose.ui.graphics.Color(0xFF2E7D32).copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh
+                    Row(Modifier.clip(CircleShape).background(chipBg).padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OnlineDot(online, 12.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (online) "в сети" else "не в сети", style = MaterialTheme.typography.labelSmall, color = if (online) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                LabeledBlob(
-                    if (isSelf) Icons.Filled.AddAPhoto else Icons.Filled.Report, if (isSelf) "фото" else "пожаловаться",
-                    onClick = { if (isSelf) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else vm.report() },
-                    container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                val online = isSelf || user?.online() == true
-                val chipBg = if (online) androidx.compose.ui.graphics.Color(0xFF2E7D32).copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh
-                Row(Modifier.clip(CircleShape).background(chipBg).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OnlineDot(online, 18.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (online) "в сети" else "не в сети", style = MaterialTheme.typography.labelLarge, color = if (online) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (isSelf) Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                Spacer(Modifier.width(8.dp))
                 Row(
-                    Modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Color(0xFF2E7D32)).clickableNoRipple { edit = true }
-                        .padding(horizontal = 26.dp, vertical = 12.dp),
+                    Modifier.clip(CircleShape).background(if (isSelf) androidx.compose.ui.graphics.Color(0xFF1B6B4A) else MaterialTheme.colorScheme.primary)
+                        .clickableNoRipple { if (isSelf) edit = true else vm.openChat { r -> r.onSuccess(onOpenChat) } }
+                        .padding(horizontal = 18.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Edit, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White)
+                    Icon(if (isSelf) Icons.Filled.Edit else Icons.Filled.Forum, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White)
                     Spacer(Modifier.width(8.dp))
-                    Text("изменить", style = MaterialTheme.typography.labelLarge, color = androidx.compose.ui.graphics.Color.White)
+                    Text(if (isSelf) "изменить" else "написать", style = MaterialTheme.typography.labelLarge, color = androidx.compose.ui.graphics.Color.White)
                 }
             }
+            if (!isSelf) Box(Modifier.fillMaxWidth().padding(end = 16.dp, top = 6.dp), contentAlignment = Alignment.CenterEnd) {
+                Text("пожаловаться", Modifier.clickableNoRipple { vm.report() }.padding(8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(30.dp))
 
             val channels by vm.channels.collectAsStateWithLifecycle()
             val followingCount by vm.followingCount.collectAsStateWithLifecycle()
@@ -197,7 +188,6 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
                     Text(user?.bio?.ifBlank { if (isSelf) "Расскажите о себе — нажмите «изменить»" else "Описание не заполнено" }.orEmpty(), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            WavyDivider(Modifier.padding(horizontal = 12.dp))
 
             Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Column(Modifier.padding(14.dp)) {

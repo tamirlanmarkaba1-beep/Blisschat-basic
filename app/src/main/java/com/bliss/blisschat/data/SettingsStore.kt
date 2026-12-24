@@ -27,6 +27,8 @@ data class AppSettings(
     val notifFullScreenCalls: Boolean = true,
     /** Chats ("c:{chatId}") and people ("u:{uid}") that never notify. */
     val muted: Set<String> = emptySet(),
+    /** Chat ids pinned to the top of the list. */
+    val pinned: Set<String> = emptySet(),
     /** Look & behaviour */
     val textScale: Float = 1f,
     val autoLoadPhotos: Boolean = true,
@@ -55,6 +57,7 @@ class SettingsStore(private val context: Context) {
         val N_CALL = booleanPreferencesKey("notif_calls")
         val N_FULL = booleanPreferencesKey("notif_fullscreen")
         val MUTED = stringSetPreferencesKey("muted")
+        val PINNED = stringSetPreferencesKey("pinned_chats")
         val TEXT_SCALE = floatPreferencesKey("text_scale")
         val AUTO_PHOTOS = booleanPreferencesKey("auto_photos")
         val HIDE_ONLINE = booleanPreferencesKey("hide_online")
@@ -76,6 +79,7 @@ class SettingsStore(private val context: Context) {
             notifCalls = p[Keys.N_CALL] ?: true,
             notifFullScreenCalls = p[Keys.N_FULL] ?: true,
             muted = p[Keys.MUTED] ?: emptySet(),
+            pinned = p[Keys.PINNED] ?: emptySet(),
             textScale = p[Keys.TEXT_SCALE] ?: 1f,
             autoLoadPhotos = p[Keys.AUTO_PHOTOS] ?: true,
             hideOnline = p[Keys.HIDE_ONLINE] ?: false,
@@ -107,6 +111,10 @@ class SettingsStore(private val context: Context) {
     suspend fun setTextScale(v: Float) = context.dataStore.edit { it[Keys.TEXT_SCALE] = v.coerceIn(0.8f, 1.4f) }
     suspend fun setAutoLoadPhotos(v: Boolean) = context.dataStore.edit { it[Keys.AUTO_PHOTOS] = v }
     suspend fun setHideOnline(v: Boolean) = context.dataStore.edit { it[Keys.HIDE_ONLINE] = v }
+    suspend fun setPinned(chatId: String, pinned: Boolean) = context.dataStore.edit {
+        val cur = it[Keys.PINNED] ?: emptySet()
+        it[Keys.PINNED] = if (pinned) cur + chatId else cur - chatId
+    }
     /** @param key "c:{chatId}" or "u:{uid}" */
     suspend fun setMuted(key: String, muted: Boolean) = context.dataStore.edit {
         val cur = it[Keys.MUTED] ?: emptySet()

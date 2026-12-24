@@ -93,7 +93,7 @@ fun PaintScreen(container: AppContainer, onBack: () -> Unit) {
     val state by remember { container.paint.observeState().catch { emit(PaintState()) } }.collectAsState(PaintState())
 
     var error by remember { mutableStateOf<String?>(null) }
-    fun <T> launchOp(block: suspend () -> Result<T>) { scope.launch { block().onFailure { error = it.message ?: "Ошибка" } } }
+    fun <T> launchOp(block: suspend () -> Result<T>) { scope.launch { block().onFailure { error = friendlyError(it.message) } } }
 
     Box(Modifier.fillMaxSize()) {
         BlissBackdrop(2)
@@ -406,3 +406,7 @@ private fun DonePhase(container: AppContainer, state: PaintState, isAdmin: Boole
         if (isAdmin) Button(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text("Новая тема") }
     }
 }
+
+private fun friendlyError(m: String?): String =
+    if (m != null && m.contains("PERMISSION_DENIED")) "Нет доступа. Опубликуйте актуальный firestore.rules: Firebase → Firestore → Правила → Опубликовать."
+    else m ?: "Ошибка"
