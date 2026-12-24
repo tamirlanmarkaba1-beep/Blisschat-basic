@@ -70,6 +70,7 @@ import com.bliss.blisschat.data.push.Notifications
 import com.bliss.blisschat.data.push.PushRelay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import com.bliss.blisschat.data.update.ReleaseInfo
 import com.bliss.blisschat.data.update.UpdateState
 import com.bliss.blisschat.ui.chat.ImageCache
 import com.bliss.blisschat.ui.components.BouncyButton
@@ -505,6 +506,8 @@ fun BotsPage(container: AppContainer, onBack: () -> Unit) {
 fun UpdatesPage(container: AppContainer, onBack: () -> Unit) {
     val vm: SettingsViewModel = viewModel(factory = container.factory())
     val upd by vm.updates.ui.collectAsStateWithLifecycle()
+    // opening the page loads the list of releases if the start-up check has not done it yet
+    LaunchedEffect(Unit) { if (upd.releases.isEmpty()) vm.updates.check(silent = false) }
 
     SettingsPage("обновления", onBack) {
         Spacer(Modifier.height(4.dp))
@@ -551,9 +554,58 @@ fun UpdatesPage(container: AppContainer, onBack: () -> Unit) {
                 else -> OutlinedPillButton("Проверить обновления", onClick = { vm.updates.check(silent = false) }, modifier = Modifier.fillMaxWidth())
             }
         }
+        if (upd.releases.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            BlockLabel("все релизы")
+            upd.releases.forEach { r ->
+                ReleaseCard(r, vm.updates.relationToCurrent(r.tag)) { vm.updates.download(r) }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
     }
 }
 
+/** One release of the update centre. [relation]: 0 = installed now, 1 = newer than installed, -1 = older. */
+@Composable
+private fun ReleaseCard(r: ReleaseInfo, relation: Int, onInstall: () -> Unit) {
+    var open by remember { mutableStateOf(relation == 0) }
+    val date = remember(r.dateIso) {
+        runCatching {
+            val f = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(f.parse(r.dateIso)!!)
+        }.getOrDefault(r.dateIso.take(10))
+    }
+    SCard(Modifier.clickable { open = !open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(r.title, style = MaterialTheme.typography.titleMedium, color = if (relation == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                Text(
+                    buildString { append(date); if (r.prerelease) append(" · пред-релиз"); if (r.title != r.tag) append(" · ${r.tag}") },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            when (relation) {
+                0 -> Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
+                    Text("сейчас", Modifier.padding(horizontal = 12.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
+                }
+                1 -> Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Text("новее", Modifier.padding(horizontal = 12.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+                else -> Unit
+            }
+        }
+        if (open) {
+            val lines = r.changelog.split("\n", ";").map { it.trim().trimStart('-', '•', '*', '#', ' ') }.filter { it.isNotEmpty() }
+            Spacer(Modifier.height(8.dp))
+            if (lines.isEmpty()) Text("Описание не добавлено", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            lines.forEach { Text("•  $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 3.dp)) }
+            if (relation == 1 && r.apkUrl.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                BouncyButton("Скачать и установить", onClick = onInstall, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
 
 /** "Проверить уведомления": shows what exactly stops pushes from arriving and lets the person test the whole chain. */
 @Composable

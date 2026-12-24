@@ -31,6 +31,9 @@ import java.net.URL
 /** The latest GitHub release: [versionName] is its tag (e.g. "v1.0.3"), [changelog] its description, [apkUrl] the .apk asset. */
 data class UpdateInfo(val versionCode: Long = 0L, val versionName: String, val apkUrl: String, val changelog: String)
 
+/** One GitHub release in the list of the update centre. [apkUrl] is empty when it has no file for this build (regular / glass). */
+data class ReleaseInfo(val tag: String, val title: String, val dateIso: String, val changelog: String, val apkUrl: String, val prerelease: Boolean)
+
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
@@ -46,6 +49,8 @@ sealed interface UpdateState {
 data class UpdateUi(
     val state: UpdateState = UpdateState.Idle,
     val lastChecked: Long = 0L,
+    /** Every published release, newest first (filled by [UpdateManager.check]). */
+    val releases: List<ReleaseInfo> = emptyList(),
     /** The user pressed "Позже" for this launch: the dialog stays hidden, the update centre still shows it. */
     val dismissed: Boolean = false
 )
@@ -78,11 +83,16 @@ class UpdateManager(context: Context) {
         if (st is UpdateState.Checking || st is UpdateState.Downloading) return
         _ui.update { it.copy(state = UpdateState.Checking, dismissed = false) }
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { fetch() } }
+            val result = withContext(Dispatchers.IO) { runCatching { fetchAll() } }
             val now = System.currentTimeMillis()
-            result.onSuccess { info ->
+            result.onSuccess { all ->
+                // the highest version that is newer than the installed one and has a file for this build
+                val best = all.filter { it.apkUrl.isNotEmpty() && isNewer(it.tag) }.maxWithOrNull { a, b -> compareVersions(a.tag, b.tag) }
                 _ui.update {
-                    it.copy(lastChecked = now, state = if (isNewer(info.versionName)) UpdateState.Available(info) else UpdateState.UpToDate)
+                    it.copy(
+                        lastChecked = now, releases = all,
+                        state = if (best != null) UpdateState.Available(UpdateInfo(versionName = best.tag, apkUrl = best.apkUrl, changelog = best.changelog)) else UpdateState.UpToDate
+                    )
                 }
             }.onFailure { e ->
                 _ui.update { it.copy(lastChecked = now, state = if (silent) UpdateState.Idle else UpdateState.Failed(e.message ?: "Не удалось проверить обновления")) }
@@ -113,8 +123,29 @@ class UpdateManager(context: Context) {
         return true
     }
 
-    private fun fetch(): UpdateInfo {
-        val conn = URL(RELEASE_URL).openConnection() as HttpURLConnection
+    /** True when [tag] is the installed version. */
+    fun isCurrent(tag: String) = norm(tag).equals(norm(currentVersionName), ignoreCase = true)
+
+    /** Whether the release is newer (1), the same (0) or older (-1) than the installed version. */
+    fun relationToCurrent(tag: String): Int = when {
+        isCurrent(tag) -> 0
+        isNewer(tag) -> 1
+        else -> -1
+    }
+
+    private fun compareVersions(a: String, b: String): Int {
+        fun parts(s: String) = norm(s).split('.', '-').map { it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+        val x = parts(a); val y = parts(b)
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val d = (x.getOrNull(i) ?: 0) - (y.getOrNull(i) ?: 0)
+            if (d != 0) return d
+        }
+        return 0
+    }
+
+    /** Every release of the repository (drafts are skipped), newest first. */
+    private fun fetchAll(): List<ReleaseInfo> {
+        val conn = URL(RELEASES_URL).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 8_000
             conn.readTimeout = 8_000
@@ -127,23 +158,30 @@ class UpdateManager(context: Context) {
                 403, 429 -> error("GitHub ограничил число запросов, попробуйте позже")
                 else -> error("Сервер обновлений ответил ${conn.responseCode}")
             }
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            val assets = json.optJSONArray("assets")
-            var apk = ""
-            if (assets != null) for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                val n = a.optString("name")
-                // the regular app takes the plain .apk, the glass app the one with "glass" in its name
-                if (n.endsWith(".apk", ignoreCase = true) && n.contains("glass", ignoreCase = true) == com.bliss.blisschat.BuildConfig.GLASS) {
-                    apk = a.optString("browser_download_url"); break
+            val arr = org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+            val out = ArrayList<ReleaseInfo>()
+            for (k in 0 until arr.length()) {
+                val json = arr.getJSONObject(k)
+                if (json.optBoolean("draft")) continue
+                val assets = json.optJSONArray("assets")
+                var apk = ""
+                if (assets != null) for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    val n = a.optString("name")
+                    // the regular app takes the plain .apk, the glass app the one with "glass" in its name
+                    if (n.endsWith(".apk", ignoreCase = true) && n.contains("glass", ignoreCase = true) == com.bliss.blisschat.BuildConfig.GLASS) {
+                        apk = a.optString("browser_download_url"); break
+                    }
                 }
+                val tag = json.optString("tag_name")
+                if (tag.isEmpty()) continue
+                out.add(ReleaseInfo(
+                    tag = tag, title = json.optString("name").ifBlank { tag }, dateIso = json.optString("published_at"),
+                    changelog = json.optString("body"), apkUrl = apk, prerelease = json.optBoolean("prerelease")
+                ))
             }
-            if (apk.isEmpty()) error(if (com.bliss.blisschat.BuildConfig.GLASS) "В последнем релизе пока нет blisschat-glass.apk" else "В последнем релизе нет .apk файла")
-            return UpdateInfo(
-                versionName = json.getString("tag_name"),
-                apkUrl = apk,
-                changelog = json.optString("body")
-            )
+            if (out.isEmpty()) error("Релизов пока нет")
+            return out
         } finally {
             conn.disconnect()
         }
@@ -151,8 +189,16 @@ class UpdateManager(context: Context) {
 
     fun dismiss() { _ui.update { it.copy(dismissed = true) } }
 
-    fun download() {
-        val info = (_ui.value.state as? UpdateState.Available)?.info
+    /** Downloads one of the listed releases (only newer ones make sense: Android refuses to install an older build over a newer one). */
+    fun download(release: ReleaseInfo) {
+        if (release.apkUrl.isEmpty()) return
+        startDownload(UpdateInfo(versionName = release.tag, apkUrl = release.apkUrl, changelog = release.changelog))
+    }
+
+    fun download() = startDownload(null)
+
+    private fun startDownload(chosen: UpdateInfo?) {
+        val info = chosen ?: (_ui.value.state as? UpdateState.Available)?.info
             ?: (_ui.value.state as? UpdateState.Failed)?.let { lastInfo } ?: return
         lastInfo = info
         val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -249,7 +295,7 @@ class UpdateManager(context: Context) {
     companion object {
         /** owner/repo of the GitHub repository whose Releases carry the APK. Change it here if it is different. */
         const val GITHUB_REPO = "tamirlanmarkaba1-beep/BlissAi"
-        const val RELEASE_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
+        const val RELEASES_URL = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=40"
         private const val FILE_NAME = "blisschat-update.apk"
         private const val APK_MIME = "application/vnd.android.package-archive"
     }

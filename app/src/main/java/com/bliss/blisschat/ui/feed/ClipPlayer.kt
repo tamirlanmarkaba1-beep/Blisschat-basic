@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +56,7 @@ object ShortsCache {
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun ClipPlayer(url: String, thumb: String, prepare: Boolean, play: Boolean, modifier: Modifier = Modifier.fillMaxSize(), crop: Boolean = false, muted: Boolean = false, active: Boolean = true, seekBar: Boolean = false) {
+fun ClipPlayer(url: String, thumb: String, prepare: Boolean, play: Boolean, modifier: Modifier = Modifier.fillMaxSize(), crop: Boolean = false, muted: Boolean = false, active: Boolean = true, seekBar: Boolean = false, seekBottomInset: androidx.compose.ui.unit.Dp = 0.dp) {
     val ctx = LocalContext.current
     var ready by remember(url) { mutableStateOf(false) }
     val player = remember(url) {
@@ -88,7 +89,7 @@ fun ClipPlayer(url: String, thumb: String, prepare: Boolean, play: Boolean, modi
         if (seekBar && prepare) androidx.compose.material3.Slider(
             value = pos, onValueChange = { dragging = true; pos = it },
             onValueChangeFinished = { val d = player.duration; if (d > 0) player.seekTo((pos * d).toLong()); dragging = false },
-            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().height(14.dp),
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = seekBottomInset).fillMaxWidth().height(14.dp),
             colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = androidx.compose.ui.graphics.Color.White, activeTrackColor = androidx.compose.ui.graphics.Color.White, inactiveTrackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.3f))
         )
         if (!ready && thumb.isNotBlank()) AsyncImage(thumb, null, Modifier.fillMaxSize(), contentScale = if (crop) ContentScale.Crop else ContentScale.Fit)

@@ -16,6 +16,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,7 +85,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?, onOpenChat: (String) -> Unit) {
+fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?, onOpenChat: (String) -> Unit, onOpenChannel: (String) -> Unit = {}) {
     val vm: ProfileViewModel = viewModel(key = "profile-$userId", factory = container.factory(userId))
     val s by vm.state.collectAsStateWithLifecycle()
     val isSelf = userId == vm.myId
@@ -139,9 +141,53 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
 
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 val online = isSelf || user?.online() == true
-                OnlineDot(online, 28.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(if (online) "в сети" else "не в сети", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val chipBg = if (online) androidx.compose.ui.graphics.Color(0xFF2E7D32).copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh
+                Row(Modifier.clip(CircleShape).background(chipBg).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OnlineDot(online, 18.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (online) "в сети" else "не в сети", style = MaterialTheme.typography.labelLarge, color = if (online) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (isSelf) Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Color(0xFF2E7D32)).clickableNoRipple { edit = true }
+                        .padding(horizontal = 26.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Edit, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text("изменить", style = MaterialTheme.typography.labelLarge, color = androidx.compose.ui.graphics.Color.White)
+                }
+            }
+
+            val channels by vm.channels.collectAsStateWithLifecycle()
+            val followingCount by vm.followingCount.collectAsStateWithLifecycle()
+            if (channels.isNotEmpty()) {
+                Text("каналы", Modifier.padding(start = 24.dp, top = 18.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    channels.forEach { ch ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickableNoRipple { onOpenChannel(ch.id) }.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Avatar(ch.avatarUrl, ch.name.ifBlank { "?" }, size = 46.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(ch.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(subsText(ch.members.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            if (followingCount > 0) {
+                Text("подписки", Modifier.padding(start = 24.dp, top = 18.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("$followingCount " + pluralSubs(followingCount), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
 
             Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -218,6 +264,19 @@ fun ProfileScreen(container: AppContainer, userId: String, onBack: (() -> Unit)?
             dismissButton = { TextButton(onClick = { edit = false }) { Text("Отмена") } }
         )
     }
+}
+
+@Composable
+private fun pluralSubs(n: Int): String {
+    val m10 = n % 10; val m100 = n % 100
+    return if (m10 == 1 && m100 != 11) "подписка" else if (m10 in 2..4 && m100 !in 12..14) "подписки" else "подписок"
+}
+
+private fun subsText(n: Int): String {
+    val m10 = n % 10; val m100 = n % 100
+    val w = if (m10 == 1 && m100 != 11) "подписчик" else if (m10 in 2..4 && m100 !in 12..14) "подписчика" else "подписчиков"
+    val v = if (n >= 10_000) "${n / 1000} тыс" else "$n"
+    return "$v $w"
 }
 
 @Composable

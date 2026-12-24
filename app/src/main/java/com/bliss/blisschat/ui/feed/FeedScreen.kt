@@ -61,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -182,11 +183,11 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
                 val near = abs(page - pager.currentPage) <= 1
                 Box(Modifier.fillMaxSize().clickable { paused = !paused }) {
                     if (s.isSlides) SlidesView(s, active, paused || commentsFor != null, gifLoader, Modifier.fillMaxSize())
-                    else ClipPlayer(s.url, s.thumb, prepare = near, play = active && !paused && commentsFor == null, modifier = Modifier.fillMaxSize(), active = active, seekBar = true)
+                    else ClipPlayer(s.url, s.thumb, prepare = near, play = active && !paused && commentsFor == null, modifier = Modifier.fillMaxSize(), active = active, seekBar = true, seekBottomInset = 86.dp)
                     if (paused && active) Icon(Icons.Filled.PlayArrow, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.align(Alignment.Center).size(84.dp))
 
                     // author + caption
-                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.76f).navigationBarsPadding().padding(start = 16.dp, bottom = 42.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.76f).navigationBarsPadding().padding(start = 16.dp, bottom = 112.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val au = authors[s.authorId]
                             NameWithBadges(
@@ -220,7 +221,7 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
                     }
                     // actions
                     Column(
-                        Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 10.dp, bottom = 42.dp),
+                        Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 10.dp, bottom = 112.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Box(Modifier.clickable { if (s.channelId.isNotBlank()) onOpenChannel(s.channelId) else onOpenProfile(s.authorId) }) {
@@ -256,9 +257,9 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
             }
         }
 
-        // top: back, tabs / search, coins, "+"
+        // top: pill "для вас / подписки / новое", search, "+", profile (like the mockup)
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (searching) {
                     OutlinedTextField(
                         query, { query = it.take(60) }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(24.dp),
@@ -270,32 +271,45 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
                     )
                     IconButton(onClick = { searching = false; query = "" }) { Icon(Icons.Filled.Close, "Закрыть поиск", tint = Color.White) }
                 } else {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = Color.White) }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "🪙 ${me?.coins ?: 0}", color = Color.White, style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.background(Color.White.copy(alpha = 0.22f), CircleShape).clickable { onOpenShop() }.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, "Поиск", tint = Color.White) }
+                    Row(
+                        Modifier.weight(1f).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        listOf("для вас", "подписки", "новое").forEachIndexed { i, t ->
+                            Box(
+                                Modifier.weight(1f).clip(CircleShape)
+                                    .background(if (tab == i) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .clickable { tab = i }.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    t, maxLines = 1, style = MaterialTheme.typography.labelLarge,
+                                    color = if (tab == i) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Box(
-                        Modifier.size(44.dp).background(Color.White.copy(alpha = 0.22f), CircleShape).clickable(enabled = stage == null) { menu = true },
+                        Modifier.size(44.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable { searching = true },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Filled.Add, "Создать", tint = Color.White, modifier = Modifier.size(28.dp)) }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                listOf("Для вас", "Подписки", "Новые").forEachIndexed { i, t ->
-                    Text(
-                        t, color = if (tab == i) Color.White else Color.White.copy(alpha = 0.55f),
-                        fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.clickable { tab = i }.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
+                    ) { Icon(Icons.Filled.Search, "Поиск", tint = Color.White) }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary, CircleShape).clickable(enabled = stage == null) { menu = true },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Filled.Add, "Создать", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(26.dp)) }
+                    if (me != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.size(44.dp).clip(CircleShape).clickable { onOpenProfile(me.uid) }, contentAlignment = Alignment.Center) {
+                            Avatar(me.avatarUrl, me.title.ifBlank { "?" }, size = 44.dp)
+                        }
+                    }
                 }
             }
         }
         stage?.let {
-            Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 96.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+            Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp)); Text(it, color = Color.White)
@@ -303,7 +317,7 @@ fun FeedScreen(container: AppContainer, onBack: () -> Unit, onOpenProfile: (Stri
         }
         toast?.let { t ->
             LaunchedEffect(t) { delay(3500); toast = null }
-            Text(t, color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp, start = 24.dp, end = 24.dp)
+            Text(t, color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 130.dp, start = 24.dp, end = 24.dp)
                 .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(16.dp)).padding(12.dp))
         }
     }

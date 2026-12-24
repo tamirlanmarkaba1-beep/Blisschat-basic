@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -100,14 +102,6 @@ object SearchFocus { val tick = MutableStateFlow(0); var handled = 0 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: () -> Unit, onOpenSystemBot: () -> Unit, onOpenCalls: () -> Unit = {}, onOpenFeed: () -> Unit = {}) {
-    val searchFocus = remember { FocusRequester() }
-    val focusTick by SearchFocus.tick.collectAsStateWithLifecycle()
-    // the round search button of the bottom bar opens the search over MY chats; the bar on top searches everywhere
-    var localOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(focusTick) {
-        if (focusTick > SearchFocus.handled) { SearchFocus.handled = focusTick; localOpen = true }
-    }
-    LaunchedEffect(localOpen) { if (localOpen) { kotlinx.coroutines.yield(); runCatching { searchFocus.requestFocus() } } }
     var globalQ by remember { mutableStateOf("") }
     var globalPeople by remember { mutableStateOf<List<com.bliss.blisschat.data.UserProfile>>(emptyList()) }
     var globalChats by remember { mutableStateOf<List<com.bliss.blisschat.data.Chat>>(emptyList()) }
@@ -124,24 +118,27 @@ fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: 
     val query by vm.query.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val botMessages by vm.systemBot.collectAsStateWithLifecycle()
+    val connected = rememberConnected()
+    val mutedKeys by container.settings.settings.collectAsStateWithLifecycle(com.bliss.blisschat.data.AppSettings())
 
     Box(Modifier.fillMaxSize()) {
         BlissBackdrop(1)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Spacer(Modifier.height(12.dp))
-            SplitSearchBar(
-                globalQ, { globalQ = it }, "поиск людей, групп, каналов", Modifier.padding(horizontal = 16.dp),
-                trailing = if (globalQ.isNotEmpty()) ({ IconButton(onClick = { globalQ = "" }) { Icon(Icons.Filled.Clear, "Очистить") } }) else null
-            )
-            if (localOpen || query.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
+            HomeHeader(state.me, connected, onOpenCalls)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 SplitSearchBar(
-                    query, vm::setQuery, "поиск по моим чатам", Modifier.padding(horizontal = 16.dp),
-                    fieldModifier = Modifier.focusRequester(searchFocus),
-                    trailing = { IconButton(onClick = { vm.setQuery(""); localOpen = false }) { Icon(Icons.Filled.Clear, "Закрыть") } }
+                    globalQ, { globalQ = it }, "поиск…", Modifier.weight(1f),
+                    trailing = if (globalQ.isNotEmpty()) ({ IconButton(onClick = { globalQ = "" }) { Icon(Icons.Filled.Clear, "Очистить") } }) else null
+                )
+                Spacer(Modifier.width(10.dp))
+                BlobButton(
+                    Icons.Filled.Add, "Создать", onClick = onCreate, size = 56.dp,
+                    container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             if (globalQ.trim().length >= 2) {
                 GlobalResults(globalPeople, globalChats, globalBusy, container.currentUid.orEmpty(),
                     onUser = { u -> vm.startDirect(u.username) { r -> r.onSuccess { id -> globalQ = ""; onOpenChat(id) } } },
@@ -149,47 +146,20 @@ fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: 
                 return@Column
             }
 
-            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("blisschat", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f))
-                    Text("чаты", style = MaterialTheme.typography.titleLarge)
-                }
-                BlobButton(
-                    Icons.Filled.Campaign, "Лента каналов", onClick = onOpenFeed, size = 52.dp,
-                    container = MaterialTheme.colorScheme.surfaceContainerHigh, content = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.width(8.dp))
-                BlobButton(
-                    Icons.Filled.Call, "История звонков", onClick = onOpenCalls, size = 52.dp,
-                    container = MaterialTheme.colorScheme.surfaceContainerHigh, content = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.width(8.dp))
-                BlobButton(
-                    Icons.Filled.Add, "Создать", onClick = onCreate, size = 64.dp,
-                    container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-
-            var categoryMenuOpen by remember { mutableStateOf(false) }
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                OutlinedButton(
-                    onClick = { categoryMenuOpen = true },
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                ) {
-                    Icon(Icons.Filled.FilterList, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(filter?.label ?: "Все категории")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Filled.ArrowDropDown, null)
-                }
-                DropdownMenu(expanded = categoryMenuOpen, onDismissRequest = { categoryMenuOpen = false }) {
-                    DropdownMenuItem(text = { Text("Все категории") }, onClick = { categoryMenuOpen = false; vm.setFilter(null) })
-                    ChatFilter.entries.forEach { f ->
-                        DropdownMenuItem(text = { Text(f.label) }, onClick = { categoryMenuOpen = false; vm.toggleFilter(f) })
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("люди" to ChatFilter.CONTACTS, "группы" to ChatFilter.GROUPS, "каналы" to ChatFilter.CHANNELS).forEach { (label, f) ->
+                    val sel = filter == f
+                    Box(
+                        Modifier.weight(1f).clip(CircleShape)
+                            .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .bounceClick { vm.toggleFilter(f) }.padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
+            Spacer(Modifier.height(6.dp))
 
             AnimatedContent(
                 targetState = state.items.isEmpty() && !state.loading,
@@ -211,7 +181,7 @@ fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: 
                             SystemBotRow(botMessages.lastOrNull()?.text?.lineSequence()?.firstOrNull().orEmpty(), botMessages.lastOrNull()?.ts ?: 0L, onOpenSystemBot)
                         }
                         items(state.items, key = { it.chat.id }) { item ->
-                            ChatRow(item, Modifier.animateItem()) { onOpenChat(item.chat.id) }
+                            ChatRow(item, isMuted(item, state.me?.uid.orEmpty(), mutedKeys.muted), Modifier.animateItem()) { onOpenChat(item.chat.id) }
                         }
                     }
                 }
@@ -240,7 +210,7 @@ private fun SystemBotRow(preview: String, time: Long, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChatRow(item: ChatItem, modifier: Modifier, onClick: () -> Unit) {
+private fun ChatRow(item: ChatItem, muted: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val seg = MaterialTheme.colorScheme.surfaceContainerHigh
     Row(modifier.fillMaxWidth().bounceClick(onClick = onClick), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.clip(SegStart).background(seg).size(width = 84.dp, height = 80.dp), contentAlignment = Alignment.Center) {
@@ -260,7 +230,7 @@ private fun ChatRow(item: ChatItem, modifier: Modifier, onClick: () -> Unit) {
                         Icon(Icons.Filled.Lock, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(4.dp))
                     }
-                    NameWithBadges(item.title.ifBlank { "Без названия" }, item.verified, item.support)
+                    NameWithBadges(item.title.ifBlank { "Без названия" }, item.verified, item.support, color = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -271,10 +241,20 @@ private fun ChatRow(item: ChatItem, modifier: Modifier, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(formatListTime(item.time), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text(formatListTime(item.time), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
                 Spacer(Modifier.height(6.dp))
-                if (item.unread) Box(Modifier.size(16.dp).clip(ButtonBlob).background(MaterialTheme.colorScheme.primary))
-                else Spacer(Modifier.size(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (muted) {
+                        Box(Modifier.size(18.dp).clip(ButtonBlob).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.NotificationsOff, null, Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (item.unread) Box(Modifier.size(16.dp).clip(ButtonBlob).background(MaterialTheme.colorScheme.primary))
+                    else Spacer(Modifier.size(16.dp))
+                }
             }
         }
     }
@@ -329,5 +309,43 @@ private fun GlobalRow(avatar: String, title: String, subtitle: String, verified:
             NameWithBadges(title.ifBlank { "Без названия" }, verified, support)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+
+private fun isMuted(item: ChatItem, myId: String, muted: Set<String>): Boolean =
+    if (item.chat.type == ChatType.DIRECT) "u:${item.chat.peerOf(myId).orEmpty()}" in muted else "c:${item.chat.id}" in muted
+
+@Composable
+private fun rememberConnected(): Boolean {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var ok by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        ok = cm.activeNetwork != null
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { ok = true }
+            override fun onLost(network: android.net.Network) { ok = cm.activeNetwork != null }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        onDispose { runCatching { cm.unregisterNetworkCallback(cb) } }
+    }
+    return ok
+}
+
+/** Round avatar + connection status ("соединение…" while there is no network). */
+@Composable
+private fun HomeHeader(me: com.bliss.blisschat.data.UserProfile?, connected: Boolean, onCalls: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(me?.avatarUrl.orEmpty(), me?.title?.ifBlank { "?" } ?: "?", size = 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(me?.title ?: "blisschat", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (connected) "в сети" else "соединение…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        BlobButton(
+            Icons.Filled.Call, "История звонков", onClick = onCalls, size = 44.dp,
+            container = MaterialTheme.colorScheme.surfaceContainerHigh, content = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

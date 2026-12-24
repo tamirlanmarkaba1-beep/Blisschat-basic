@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -61,14 +63,12 @@ import com.bliss.blisschat.ui.call.CallScreen
 import com.bliss.blisschat.ui.chat.ChatScreen
 import com.bliss.blisschat.ui.create.CreateScreen
 import com.bliss.blisschat.ui.home.HomeScreen
-import com.bliss.blisschat.ui.home.SearchFocus
 import com.bliss.blisschat.ui.calls.CallsScreen
 import androidx.compose.material.icons.filled.Search
 import com.bliss.blisschat.ui.home.SystemBotScreen
 import com.bliss.blisschat.ui.plugins.ModerationScreen
 import com.bliss.blisschat.ui.plugins.PluginsScreen
 import com.bliss.blisschat.ui.stickers.StickersScreen
-import com.bliss.blisschat.ui.update.UpdateDialog
 import com.bliss.blisschat.ui.profile.ProfileScreen
 import com.bliss.blisschat.ui.settings.AppearancePage
 import com.bliss.blisschat.ui.settings.BotsPage
@@ -134,6 +134,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val Tabs = listOf(
     Tab("chats", "чаты", Icons.Filled.ChatBubble),
+    Tab("feed", "лента", Icons.Filled.Videocam),
     Tab("profile", "профиль", Icons.Filled.Person),
     Tab("settings", "настройки", Icons.Filled.Settings)
 )
@@ -150,7 +151,7 @@ private fun MainNav(container: AppContainer) {
 
     // Background update check on every start of the main screen
     LaunchedEffect(Unit) { container.updates.check(silent = true) }
-    UpdateDialog(container.updates)
+    // the update centre (Settings → Обновления) shows new versions; nothing pops up on start
     PluginMessages(container)
 
     // New phone with a cloud key backup: ask for the password before anything is shown (otherwise chats can't be read)
@@ -187,7 +188,7 @@ private fun MainNav(container: AppContainer) {
             composable("moderation") { ModerationScreen(container) { nav.popBackStack() } }
             composable("stickers") { StickersScreen(container) { nav.popBackStack() } }
             composable("profile") {
-                ProfileScreen(container, myId, onBack = null, onOpenChat = { id -> nav.navigate("chat/$id") })
+                ProfileScreen(container, myId, onBack = null, onOpenChat = { id -> nav.navigate("chat/$id") }, onOpenChannel = { id -> nav.navigate("channel/$id") })
             }
             composable("settings") {
                 SettingsScreen(container, onNavigate = { r ->
@@ -221,7 +222,7 @@ private fun MainNav(container: AppContainer) {
                 val uid = e.arguments?.getString("uid").orEmpty()
                 ProfileScreen(container, uid, onBack = { nav.popBackStack() }, onOpenChat = { id ->
                     nav.navigate("chat/$id") { popUpTo("chats") }
-                })
+                }, onOpenChannel = { id -> nav.navigate("channel/$id") })
             }
             composable("admin") { AdminScreen(container) { nav.popBackStack() } }
         }
@@ -233,28 +234,19 @@ private fun MainNav(container: AppContainer) {
     }
 }
 
-private fun isTab(route: String?) = route == "chats" || route == "profile" || route == "settings"
+private fun isTab(route: String?) = route == "chats" || route == "feed" || route == "profile" || route == "settings"
 
 @Composable
 private fun BottomPill(nav: NavHostController, current: String?, backdrop: com.bliss.blisschat.ui.glass.GlassBackdrop) {
     val glassOn = com.bliss.blisschat.BuildConfig.GLASS
     val quality = com.bliss.blisschat.ui.glass.LocalGlassQuality.current
     val scheme = MaterialTheme.colorScheme
-    // Round search button + pill with the three tabs; the selected tab expands to icon + label.
+    // Pill with the four tabs; the selected tab expands to icon + label.
     Row(
-        Modifier.navigationBarsPadding().padding(bottom = 14.dp, start = 16.dp, end = 16.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp, start = 16.dp, end = 16.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            onClick = {
-                if (current != "chats") nav.navigate("chats") { popUpTo("chats") { saveState = true }; launchSingleTop = true; restoreState = true }
-                SearchFocus.tick.value = SearchFocus.tick.value + 1
-            },
-            shape = CircleShape, color = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-            shadowElevation = if (glassOn) 0.dp else 10.dp,
-            modifier = Modifier.size(60.dp).glassPanel(backdrop, CircleShape, quality, scheme.primary.copy(alpha = 0.6f), 30.dp)
-        ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Search, "Поиск", Modifier.size(28.dp)) } }
-        androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 10.dp))
         Surface(
             shape = CircleShape, color = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.secondaryContainer, tonalElevation = 0.dp,
             shadowElevation = if (glassOn) 0.dp else 10.dp,
@@ -275,7 +267,7 @@ private fun BottomPill(nav: NavHostController, current: String?, backdrop: com.b
                                     launchSingleTop = true; restoreState = true
                                 } else if (tab.route == "settings") nav.popBackStack("settings", false)
                             }
-                            .padding(horizontal = if (selected) 16.dp else 14.dp, vertical = 12.dp),
+                            .padding(horizontal = if (selected) 14.dp else 11.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(tab.icon, tab.label, tint = fg, modifier = Modifier.size(24.dp))

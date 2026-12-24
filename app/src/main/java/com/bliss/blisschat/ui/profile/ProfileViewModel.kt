@@ -55,6 +55,20 @@ class ProfileViewModel(private val c: AppContainer, private val userId: String) 
     val state: StateFlow<ProfileState> = combine(userFlow, photos) { u, p -> ProfileState(u, p, true) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileState())
 
+    /** Channels owned by this person (public ones) and how many accounts/channels he follows. */
+    val channels = kotlinx.coroutines.flow.MutableStateFlow<List<com.bliss.blisschat.data.Chat>>(emptyList())
+    val followingCount = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    init {
+        viewModelScope.launch {
+            runCatching { c.repo.listPublicChats(limit = 200, channelsOnly = true) }
+                .onSuccess { list -> channels.value = list.filter { it.ownerId == userId } }
+        }
+        viewModelScope.launch {
+            runCatching { c.shorts.loadFollowing(userId) }.onSuccess { followingCount.value = it.size }
+        }
+    }
+
     fun openChat(secret: Boolean = false, onResult: (Result<String>) -> Unit) {
         val m = me.value ?: return
         val u = state.value.user ?: return
