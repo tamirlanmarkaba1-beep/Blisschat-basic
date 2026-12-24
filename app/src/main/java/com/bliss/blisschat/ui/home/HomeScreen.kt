@@ -128,10 +128,10 @@ fun HomeScreen(container: AppContainer, onOpenChat: (String) -> Unit, onCreate: 
 
     Box(Modifier.fillMaxSize()) {
         BlissBackdrop(1)
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)).padding(top = 10.dp, bottom = 12.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainer).statusBarsPadding().padding(top = 10.dp, bottom = 12.dp)
             ) {
                 HomeHeader(state.me, connected, onOpenCalls)
                 Spacer(Modifier.height(12.dp))

@@ -20,8 +20,8 @@ android {
         applicationId = "com.bliss.blisschat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.1.9"
+        versionCode = 10
+        versionName = "2.1.10"
         if (glass) applicationId = "com.bliss.blisschat.glass"
         buildConfigField("boolean", "GLASS", glass.toString())
         manifestPlaceholders["appLabel"] = if (glass) "blisschat glass" else "blisschat"

@@ -101,6 +101,7 @@ fun AppRoot(container: AppContainer) {
         is Session.Ready -> Stage.MAIN
         is Session.Error -> Stage.ERROR
     }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // Fade Through between the top-level stages
         AnimatedContent(
@@ -127,6 +128,7 @@ fun AppRoot(container: AppContainer) {
             enter = slideInVertically(tween(320)) { it / 3 } + fadeIn(tween(250)),
             exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(180))
         ) { com.bliss.blisschat.ui.call.GroupCallScreen(container) }
+    }
     }
 }
 

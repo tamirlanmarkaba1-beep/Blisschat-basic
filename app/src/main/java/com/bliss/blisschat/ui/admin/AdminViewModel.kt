@@ -26,6 +26,16 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
 
+    /** Server texts are cryptic: explain what to do. */
+    private fun friendly(m: String?): String = when {
+        m == null -> "Ошибка"
+        m.contains("Только для админа", true) || m.contains("401") || m.contains("JWT", true) ->
+            "Supabase не считает вас админом. Обновите Worker: загрузите cloudflare-worker/worker.js (workflow «deploy worker»), убедитесь, что economy.sql выполнен, затем полностью перезапустите приложение."
+        m.contains("PERMISSION_DENIED") -> "Нет доступа: опубликуйте актуальный firestore.rules."
+        m.contains("Could not find the function", true) || m.contains("PGRST202") -> "В Supabase нет функций экономики: выполните supabase/economy.sql в SQL Editor."
+        else -> m
+    }
+
     fun clearStatus() { _status.value = null }
     fun say(text: String) { _status.value = text }
 
@@ -53,14 +63,14 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
         val actor = me.value ?: return
         viewModelScope.launch {
             c.event.adminGiveCase(actor.uid, count)
-                .onSuccess { _status.value = "Вам выдано кейсов: $count" }.onFailure { _status.value = it.message ?: "Ошибка" }
+                .onSuccess { _status.value = "Вам выдано кейсов: $count" }.onFailure { _status.value = friendly(it.message) }
         }
     }
     fun giveCaseAll(count: Long) {
         _status.value = "Выдаём кейсы всем…"
         viewModelScope.launch {
             c.event.adminGiveCaseToAll(count)
-                .onSuccess { _status.value = "Выдано всем аккаунтам: $it × $count" }.onFailure { _status.value = it.message ?: "Ошибка" }
+                .onSuccess { _status.value = "Выдано всем аккаунтам: $it × $count" }.onFailure { _status.value = friendly(it.message) }
         }
     }
 
@@ -69,7 +79,7 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
         _status.value = "Переношу балансы…"
         viewModelScope.launch {
             c.economy.adminImportFromFirestore()
-                .onSuccess { _status.value = "Перенесено кошельков: $it"; refresh() }.onFailure { _status.value = it.message ?: "Ошибка" }
+                .onSuccess { _status.value = "Перенесено кошельков: $it"; refresh() }.onFailure { _status.value = friendly(it.message) }
         }
     }
 
@@ -77,13 +87,13 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
         val actor = me.value ?: return
         val target = _found.value ?: return
         viewModelScope.launch {
-            block(target, actor).onSuccess { refresh() }.onFailure { _status.value = it.message ?: "Ошибка" }
+            block(target, actor).onSuccess { refresh() }.onFailure { _status.value = friendly(it.message) }
         }
     }
 
     fun setGroupVerified(chat: Chat, v: Boolean) {
         val actor = me.value ?: return
-        viewModelScope.launch { c.repo.setGroupVerified(actor, chat.id, v).onFailure { _status.value = it.message } }
+        viewModelScope.launch { c.repo.setGroupVerified(actor, chat.id, v).onFailure { _status.value = friendly(it.message) } }
     }
 
     fun deleteGroup(chat: Chat) {
@@ -91,7 +101,7 @@ class AdminViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             c.repo.adminDeleteChat(actor, chat.id)
                 .onSuccess { _status.value = "Группа «${chat.name}» удалена" }
-                .onFailure { _status.value = it.message }
+                .onFailure { _status.value = friendly(it.message) }
         }
     }
 }
